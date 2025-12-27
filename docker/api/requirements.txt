@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+numpy
+# optional, heavy (not installed by default in container):
+# ultralytics
+# onnx onnxruntime
