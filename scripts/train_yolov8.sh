@@ -21,6 +21,21 @@ shift
 
 # Normalize arguments: allow `--key value`, `--key=value`, or `key=value` and convert to key=value
 YOLO_ARGS=()
+# Boolean keys that must be True/False in Ultralytics config
+BOOL_KEYS=(augment resume cache rect shuffle)
+# Keys to skip because older Ultralytics CLI may not accept them
+SKIP_KEYS=(ema)
+
+in_list() {
+  local item="$1"; shift
+  for x in "$@"; do
+    if [ "$x" = "$item" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 while [ "$#" -gt 0 ]; do
   a="$1"
   if [[ "$a" == --*=* ]]; then
@@ -31,7 +46,20 @@ while [ "$#" -gt 0 ]; do
     if [ "$key" = "img" ]; then key="imgsz"; fi
     if [ "$key" = "gpu" ]; then key="device"; fi
     if [ "$key" = "optim" ]; then key="optimizer"; fi
-    # keeping 'ema' as-is; if unsupported, remove it from args by using --no-ema
+
+    # skip unsupported keys
+    if in_list "$key" "${SKIP_KEYS[@]}"; then
+      echo "Warning: skipping unsupported CLI arg: $key" >&2
+      shift
+      continue
+    fi
+
+    # normalize boolean values
+    if in_list "$key" "${BOOL_KEYS[@]}"; then
+      if [[ "$val" == "1" || "$val" == "true" || "$val" == "True" ]]; then val="True"; fi
+      if [[ "$val" == "0" || "$val" == "false" || "$val" == "False" ]]; then val="False"; fi
+    fi
+
     YOLO_ARGS+=("$key=$val")
     shift
   elif [[ "$a" == --* ]]; then
@@ -40,21 +68,57 @@ while [ "$#" -gt 0 ]; do
     if [ "$key" = "img" ]; then key="imgsz"; fi
     if [ "$key" = "gpu" ]; then key="device"; fi
     if [ "$key" = "optim" ]; then key="optimizer"; fi
+
+    # skip unsupported keys
+    if in_list "$key" "${SKIP_KEYS[@]}"; then
+      echo "Warning: skipping unsupported CLI flag: $key" >&2
+      shift
+      continue
+    fi
+
     if [ "$#" -ge 2 ] && [[ "$2" != --* ]]; then
       val="$2"
+      # normalize boolean values
+      if in_list "$key" "${BOOL_KEYS[@]}"; then
+        if [[ "$val" == "1" || "$val" == "true" || "$val" == "True" ]]; then val="True"; fi
+        if [[ "$val" == "0" || "$val" == "false" || "$val" == "False" ]]; then val="False"; fi
+      fi
       YOLO_ARGS+=("$key=$val")
       shift 2
     else
-      # Flag with no value, set to 1
-      YOLO_ARGS+=("$key=1")
+      # Flag with no value -> treat as True
+      YOLO_ARGS+=("$key=True")
       shift
     fi
   else
     # pass through existing key=value or bare args
-    YOLO_ARGS+=("$a")
+    if [[ "$a" == *=* ]]; then
+      key="${a%%=*}"
+      val="${a#*=}"
+      # Alias mappings
+      if [ "$key" = "img" ]; then key="imgsz"; fi
+      if [ "$key" = "gpu" ]; then key="device"; fi
+      if [ "$key" = "optim" ]; then key="optimizer"; fi
+      # skip unsupported keys
+      if in_list "$key" "${SKIP_KEYS[@]}"; then
+        echo "Warning: skipping unsupported arg: $key" >&2
+      else
+        # normalize boolean-like values for known bool keys
+        if in_list "$key" "${BOOL_KEYS[@]}"; then
+          if [[ "$val" == "1" || "$val" == "true" || "$val" == "True" ]]; then val="True"; fi
+          if [[ "$val" == "0" || "$val" == "false" || "$val" == "False" ]]; then val="False"; fi
+        fi
+        YOLO_ARGS+=("$key=$val")
+      fi
+    else
+      YOLO_ARGS+=("$a")
+    fi
     shift
   fi
 done
+
+# Debug: show final resolved args
+echo "Resolved YOLO args: ${YOLO_ARGS[*]}" >&2
 
 # Use Ultralytics 'yolo' CLI
 yolo train data="$DATA" "${YOLO_ARGS[@]}"

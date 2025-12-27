@@ -69,16 +69,42 @@ PY
 ```
 - `device=0` ép dùng GPU 0 (RTX 3060). Monitor GPU: `watch -n1 nvidia-smi`
 
+#### Lưu ý về cách truyền argument
+`train_yolov8.sh` có xử lý các dạng tham số sau:
+- `--key value`, `--key=value` hoặc `key=value` đều được chấp nhận.
+- Aliases: `img` → `imgsz`, `optim` → `optimizer`, `gpu` → `device`.
+- Boolean normalization: `augment=1/0` hoặc `augment=true/false` sẽ được chuyển thành `augment=True/False` (Ultralytics yêu cầu bool thực sự).
+- Một vài key cũ/không hỗ trợ (ví dụ `ema`) sẽ được **bỏ qua** tự động với cảnh báo in ra log.
+- Script sẽ in ra dòng `Resolved YOLO args: ...` trong log giúp bạn debug.
+
 ### 4) Full training (gợi ý)
 - Model: bắt đầu `yolov8n` hoặc `yolov8s`, scale lên `m/l` nếu cần độ chính xác.
 - Epochs: 50–200 tùy dataset.
 - Img size: 640 hợp với faces; giảm nếu OOM.
 - Batch: lớn nhất GPU cho phép, nếu OOM giảm batch.
 
-Ví dụ:
+Ví dụ (chạy background + theo dõi log):
 ```bash
-./scripts/train_yolov8.sh dataset/data.yaml --model yolov8s.pt --epochs 100 --img 640 --batch 16 device=0
+# chạy background, lưu log vào train_full.log
+nohup ./scripts/train_yolov8.sh \
+  dataset/data.yaml \
+  model=yolov8m.pt \
+  epochs=150 \
+  imgsz=640 \
+  batch=8 \
+  device=0 \
+  workers=16 \
+  augment=1 \
+  optimizer=AdamW \
+  project=training \
+  name=yolov8m_aug_150ep > train_full.log 2>&1 &
+
+# xem log realtime
+tail -f train_full.log
 ```
+- Nếu muốn bỏ qua bước sửa ảnh trước khi train (default là repair auto-run trong `scripts/smoke_test.sh`), thêm `--no-repair` khi chạy smoke test.
+
+Ghi chú: nếu Ultralytics báo lỗi về một argument (kiểu/không nhận) hãy kiểm tra phần `Resolved YOLO args:` trong log và chỉnh lại (ví dụ đổi `optim`→`optimizer`, hoặc dùng `augment=True`).
 
 ---
 

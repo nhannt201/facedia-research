@@ -41,8 +41,29 @@ python scripts/convert_vott_to_yolo.py --vott path/to/vott.json --images-dir pat
 3. Train with YOLOv8:
 
 ```bash
+# quick training (single-run)
 ./scripts/train_yolov8.sh dataset/data.yaml --epochs 100 --img 640 --batch 16
+
+# recommended: run a robust, long training in background and tail logs
+nohup ./scripts/train_yolov8.sh \
+  dataset/data.yaml \
+  model=yolov8m.pt \
+  epochs=150 \
+  imgsz=640 \
+  batch=8 \
+  device=0 \
+  workers=$(nproc) \
+  augment=1 \
+  optimizer=AdamW \
+  project=training \
+  name=yolov8m_aug_150ep > train_full.log 2>&1 &
+# then monitor:
+tail -f train_full.log
 ```
+
+Notes on arguments and behavior:
+- `train_yolov8.sh` accepts `--key value`, `--key=value`, or `key=value` styles. Several aliases are supported: `img` → `imgsz`, `optim` → `optimizer`, `gpu` → `device`.
+- Boolean-like arguments such as `augment=1` are normalized to `augment=True` for compatibility with Ultralytics CLI. Some older/unsupported flags (e.g., `ema`) may be skipped with a warning—check `Resolved YOLO args:` in your log if an error occurs.
 
 4. Export to TFLite (on your training machine or a server with TF installed):
 

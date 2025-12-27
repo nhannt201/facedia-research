@@ -113,9 +113,28 @@ Kết quả: train 1 epoch, inference sample, GPU check.
 ## 🚀 Full training — ví dụ & tips
 **Example command (balance speed & quality)**:
 ```bash
-./scripts/train_yolov8.sh dataset/data.yaml model=yolov8m.pt epochs=150 imgsz=640 batch=8 device=0 workers=$(nproc) augment=1 ema=1 optim=AdamW
+# chạy background và lưu log (thay workers=$(nproc) bằng số core thực tế nếu cần)
+nohup ./scripts/train_yolov8.sh \
+  dataset/data.yaml \
+  model=yolov8m.pt \
+  epochs=150 \
+  imgsz=640 \
+  batch=8 \
+  device=0 \
+  workers=$(nproc) \
+  augment=1 \
+  optimizer=AdamW \
+  project=training \
+  name=yolov8m_aug_150ep > train_full.log 2>&1 &
+
+# Theo dõi log realtime
+tail -f train_full.log
 ```
 **Tuning tips:**
+
+- Notes about args and script behavior:
+  - `train_yolov8.sh` sẽ tự chuyển một số alias (ví dụ `img`→`imgsz`, `optim`→`optimizer`) và chuẩn hoá boolean (ví dụ `augment=1` → `augment=True`).
+  - Một số tham số không được Ultralytics CLI hỗ trợ (ví dụ `ema`) sẽ bị bỏ qua bởi script với cảnh báo; kiểm tra `train_full.log` để thấy `Resolved YOLO args:` và debug nếu cần.
 - Model: `yolov8n` (fast) → `yolov8s`/`yolov8m`/`yolov8l` (higher capacity).
 - Epochs: 50–200 tùy dataset.
 - Img size: 640 tốt cho face; giảm nếu OOM.
