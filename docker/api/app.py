@@ -9,20 +9,53 @@ from datetime import datetime
 import io
 import json
 
+from fastapi import APIRouter
+
+api = APIRouter(prefix="/api")
+
 app = FastAPI(title="Facedia API (demo)")
 
 BASE = Path(__file__).parent
 DATASETS = BASE / "datasets"
 DATASETS.mkdir(parents=True, exist_ok=True)
 
-# Simple model placeholder
+# Simple model placeholder (support TFLite runtime if available)
 MODEL_PATH = os.environ.get('MODEL_PATH', '')
-MODEL_LOADED = False
-# Implement load_model() to actually load a tflite/torch model when available
+TFLITE_AVAILABLE = False
+try:
+    import tflite_runtime.interpreter as tflite
+    TFLITE_AVAILABLE = True
+except Exception:
+    try:
+        import tensorflow as tf
+        TFLITE_AVAILABLE = True
+    except Exception:
+        TFLITE_AVAILABLE = False
 
-def load_model(path: str):
-    # placeholder
+MODEL = None
+
+
+def load_tflite_model(path: str):
+    if not path:
+        return None
+    if TFLITE_AVAILABLE:
+        try:
+            # Try tflite-runtime first
+            if 'tflite_runtime' in globals():
+                interp = tflite.Interpreter(model_path=path)
+            else:
+                interp = tf.lite.Interpreter(model_path=path)
+            interp.allocate_tensors()
+            return interp
+        except Exception as e:
+            print('Failed to load tflite model:', e)
+            return None
     return None
+
+
+# Load model at startup if provided
+if MODEL_PATH:
+    MODEL = load_tflite_model(MODEL_PATH)
 
 
 class Prediction(BaseModel):
@@ -31,60 +64,98 @@ class Prediction(BaseModel):
     bbox: list  # [x_min, y_min, x_max, y_max] in pixels
 
 
-@app.get("/health")
+@api.get('/wakeup')
+def wakeup():
+    return {"status": "wakeup", "time": datetime.utcnow().isoformat()}
+
+
+@api.get('/health')
 def health():
     return {"status": "ok", "model": MODEL_PATH or None}
 
 
-@app.post("/upload_image")
-async def upload_image(file: UploadFile = File(...)):
-    # validate filename extension
-    filename = Path(file.filename).name
-    ext = filename.split('.')[-1].lower() if '.' in filename else ''
-    if ext not in ("jpg", "jpeg", "png", "bmp", "webp"):  # supported
-        return JSONResponse(content={"saved": False, "reason": "unsupported_format", "predictions": []}, status_code=400)
+def _is_supported_ext(ext: str) -> bool:
+    return ext.lower() in ("jpg", "jpeg", "png", "bmp", "webp")
 
-    # read bytes and validate image
-    content = await file.read()
+
+async def _validate_image_bytes(content: bytes) -> bool:
     try:
         img = Image.open(io.BytesIO(content))
         img.verify()
-    except (UnidentifiedImageError, Exception) as e:
-        return JSONResponse(content={"saved": False, "reason": "invalid_image", "predictions": []}, status_code=400)
+        return True
+    except Exception:
+        return False
 
-    # generate safe filename: YYYYMMDDHHMMSSffffff.ext (no dashes)
+
+def _safe_save(content: bytes, ext: str) -> str:
     ts = datetime.utcnow().strftime('%Y%m%d%H%M%S%f')
-    dest_name = f"{ts}.{ext}"
-    dest = DATASETS / dest_name
-
-    # save the file
+    # ensure unique by adding short counter if file exists
+    dest = DATASETS / f"{ts}.{ext}"
+    i = 0
+    while dest.exists():
+        i += 1
+        dest = DATASETS / f"{ts}_{i}.{ext}"
     with open(dest, 'wb') as f:
         f.write(content)
-
-    # perform prediction (placeholder until model available)
-    preds = []
-    # if a model exists, perform inference and fill preds with label/conf/bbox
-
-    return {"saved": True, "path": str(dest), "predictions": preds}
+    # return filename only (do not expose full filesystem path)
+    return dest.name
 
 
-@app.post("/predict")
-async def predict_image(file: UploadFile = File(...)):
-    # identical validation to /upload_image, but don't necessarily save
+@api.post('/upload')
+async def upload_image(file: UploadFile = File(...)):
     filename = Path(file.filename).name
     ext = filename.split('.')[-1].lower() if '.' in filename else ''
-    if ext not in ("jpg", "jpeg", "png", "bmp", "webp"):
-        return JSONResponse(content={"predictions": []}, status_code=400)
-    content = await file.read()
-    try:
-        img = Image.open(io.BytesIO(content))
-        img.verify()
-    except (UnidentifiedImageError, Exception):
-        return JSONResponse(content={"predictions": []})
+    if not _is_supported_ext(ext):
+        # return empty predictions as per backend note
+        return {"saved": False, "predictions": []}
 
-    # If model loaded, run inference path; currently return empty
-    preds = []
-    return {"predictions": preds}
+    content = await file.read()
+    ok = await _validate_image_bytes(content)
+    if not ok:
+        return {"saved": False, "predictions": []}
+
+    filename = _safe_save(content, ext)
+
+    # run prediction if model exists (placeholder)
+    predictions = []
+    # TODO: implement inference when model is available
+
+    # Return filename only (datasets folder is NOT served over HTTP)
+    return {"saved": True, "filename": filename, "predictions": predictions}
+
+
+@api.post('/predict')
+async def predict_image(file: UploadFile = File(...)):
+    filename = Path(file.filename).name
+    ext = filename.split('.')[-1].lower() if '.' in filename else ''
+    if not _is_supported_ext(ext):
+        return {"predictions": []}
+    content = await file.read()
+    ok = await _validate_image_bytes(content)
+    if not ok:
+        return {"predictions": []}
+
+    predictions = []
+    return {"predictions": predictions}
+
+
+@api.post('/convert')
+async def convert_model_endpoint(model_path: str, format: str = "tflite", quantize: str = "float16"):
+    # wrapper to scripts/convert_model.py - runs a local conversion
+    p = BASE / 'scripts' / 'convert_model.py'
+    if not p.exists():
+        raise HTTPException(status_code=404, detail='conversion script not found')
+    cmd = [sys.executable, str(p), '--model', model_path, '--out', str(BASE / 'model'), '--format', format, '--quantize', quantize]
+    rc = subprocess.call(cmd)
+    return {"status": "ok" if rc == 0 else "failed", "rc": rc}
+
+
+# include router
+app.include_router(api)
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host='0.0.0.0', port=8000)
 
 
 @app.post("/convert_model")

@@ -1,8 +1,9 @@
 # API Docker for Facedia (Tiếng Việt)
 
 Mục tiêu: Một API đơn giản để người dùng gửi ảnh (curl / Postman), API trả về danh sách label + bbox. Bao gồm:
-- Endpoint `/upload_image` để nhận file (lưu vào `datasets/` với tên thời điểm, trả về path + predictions)
-- Endpoint `/predict` để nhận file và trả về predictions (không lưu)
+- Endpoint `/api/upload` để nhận file (lưu vào `datasets/` với tên thời điểm, trả về `filename` + `predictions`). **Lưu ý: thư mục `datasets` KHÔNG được truy cập trực tiếp qua URL.**
+- Endpoint `/api/predict` để nhận file và trả về predictions (không lưu)
+- Endpoint `/api/wakeup` để kiểm tra trạng thái server (liveness)
 - Ghi chú: Hiện tại chưa có model; API trả về `predictions: []` - khi bạn cung cấp model, chúng ta sẽ chạy inference.
 
 Folder structure (tại `docker/api`):
@@ -36,7 +37,7 @@ docker-compose up --build
 
 ### Example curl (upload)
 ```bash
-curl -F "file=@/path/to/img.jpg" http://localhost:8000/upload_image
+curl -F "file=@/path/to/img.jpg" http://localhost:8000/api/upload
 ```
 
 ### Notes & next steps
