@@ -22,11 +22,11 @@
           ]
         },
         "url": {
-          "raw": "http://localhost:8000/upload_image",
+          "raw": "http://localhost:8000/api/upload",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8000",
-          "path": ["upload_image"]
+          "path": ["api","upload"]
         }
       }
     },
@@ -46,11 +46,11 @@
           ]
         },
         "url": {
-          "raw": "http://localhost:8000/predict",
+          "raw": "http://localhost:8000/api/predict",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8000",
-          "path": ["predict"]
+          "path": ["api","predict"]
         }
       }
     },
@@ -60,11 +60,11 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "http://localhost:8000/health",
+          "raw": "http://localhost:8000/api/wakeup",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8000",
-          "path": ["health"]
+          "path": ["api","wakeup"]
         }
       }
     }

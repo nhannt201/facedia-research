@@ -120,5 +120,38 @@ done
 # Debug: show final resolved args
 echo "Resolved YOLO args: ${YOLO_ARGS[*]}" >&2
 
+# Handle accumulate if provided (Ultralytics CLI in this env doesn't accept 'accumulate' arg)
+# We convert accumulate by multiplying batch*accumulate -> new batch (use with care, may OOM)
+ACC=""
+for i in "${!YOLO_ARGS[@]}"; do
+  arg="${YOLO_ARGS[$i]}"
+  if [[ "$arg" == accumulate=* ]]; then
+    ACC="${arg#accumulate=}"
+    unset 'YOLO_ARGS[$i]'
+  fi
+done
+
+if [ -n "$ACC" ]; then
+  # find batch
+  BATCH_INDEX=-1
+  BATCH_VAL=""
+  for i in "${!YOLO_ARGS[@]}"; do
+    if [[ "${YOLO_ARGS[$i]}" == batch=* ]]; then
+      BATCH_INDEX=$i
+      BATCH_VAL="${YOLO_ARGS[$i]#batch=}"
+      break
+    fi
+  done
+  if [ "$BATCH_INDEX" -ne -1 ] && [ -n "$BATCH_VAL" ]; then
+    # compute new batch
+    new_batch=$((BATCH_VAL * ACC))
+    YOLO_ARGS[$BATCH_INDEX]="batch=$new_batch"
+    echo "Note: converted accumulate=$ACC and batch=$BATCH_VAL to batch=$new_batch (effective)." >&2
+    echo "If you encounter OOM, reduce batch or accumulate in a subsequent run." >&2
+  else
+    echo "Note: accumulate specified ($ACC) but batch not found; accumulate will be ignored by yolo CLI." >&2
+  fi
+fi
+
 # Use Ultralytics 'yolo' CLI
 yolo train data="$DATA" "${YOLO_ARGS[@]}"

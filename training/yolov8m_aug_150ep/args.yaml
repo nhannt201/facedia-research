@@ -1,11 +1,11 @@
 task: detect
 mode: train
-model: yolov8m.pt
+model: training/yolov8m_aug_150ep/weights/last.pt
 data: dataset/data.yaml
 epochs: 150
 time: null
 patience: 100
-batch: 8
+batch: 20
 imgsz: 640
 save: true
 save_period: -1
@@ -24,7 +24,7 @@ single_cls: false
 rect: false
 cos_lr: false
 close_mosaic: 10
-resume: false
+resume: training/yolov8m_aug_150ep/weights/last.pt
 amp: true
 fraction: 1.0
 profile: false
