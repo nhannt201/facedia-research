@@ -26,8 +26,12 @@ train_full.log
 # Models and checkpoints
 *.pt
 *.pth
+*.onnx
+*.tflite
 weights/
 **/weights/
+# model artifacts under docker/api/model are large and should not be committed
+/docker/api/model/
 
 # Backups and temp files
 *.bak
