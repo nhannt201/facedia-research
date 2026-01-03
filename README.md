@@ -1,96 +1,196 @@
-# VoTT → YOLOv8 → TFLite pipeline (for Raspberry Pi 4)
+# FaceDia Research - Acne Detection & Classification
 
-**Objective**: Convert VoTT exported JSON annotations into a YOLOv8 dataset, train a YOLOv8 model, and export a TFLite model suitable to run on Raspberry Pi 4 (ARM).
+Hệ thống AI nhận diện và phân loại mụn da, tối ưu cho Raspberry Pi 4.
 
-## Quick steps ✅
+## Cấu trúc Project
 
-1. Setup environment (on WSL/Ubuntu). Choose CPU or GPU paths:
-
-```bash
-cd /path/to/repo
-
-# 1) Install recommended system packages (run once):
-sudo apt update
-sudo apt install -y python3 python3-venv python3-pip build-essential git ffmpeg libgl1 libsm6 libxext6 pkg-config libatlas-base-dev
-
-# 2a) CPU-only / minimal (quick):
-./scripts/setup_env.sh --apt-install --torch-cpu
-source .venv/bin/activate
-
-# 2b) GPU (WSL + NVIDIA RTX 30xx):
-# - Make sure Windows has the NVIDIA driver for WSL installed (see https://docs.nvidia.com/cuda/wsl-user-guide/index.html)
-# - Update WSL kernel: `wsl --update` and restart WSL/Windows
-# - Verify GPU is visible inside WSL:
-#     nvidia-smi
-# - Run setup (no --torch-cpu) and install a matching GPU PyTorch wheel using the helper below:
-./scripts/setup_env.sh --apt-install
-source .venv/bin/activate
-./scripts/install_torch_gpu.sh  # pass --force cu121|cu118 if needed
-
-# Notes:
-# - The setup script will skip TensorFlow by default on WSL; use --with-tf if you need TF for TFLite export.
-# - If you need help picking the correct PyTorch wheel, run `nvidia-smi` and tell me the CUDA Version shown.
+```
+facedia-research/
+├── api/                      # Python FastAPI Server
+│   ├── app/                  # Application code
+│   │   ├── main.py          # API endpoints
+│   │   ├── models.py        # ML inference
+│   │   ├── config.py        # Configuration
+│   │   ├── schemas.py       # Pydantic schemas
+│   │   └── chat.py          # Chatbot module (Gemini AI)
+│   ├── config/              # Configuration files
+│   ├── models/              # Trained models
+│   │   ├── detection/       # YOLO detection model (ONNX)
+│   │   └── classification/  # Skin classifier (TFLite)
+│   ├── tests/               # API tests
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   ├── requirements.txt
+│   └── postman_collection.json
+│
+├── classification/           # Classification Training
+│   ├── scripts/             # Training & test scripts
+│   │   ├── train_classifier.py
+│   │   └── test_classifier.py
+│   └── models/              # Trained classification models
+│
+├── dataset/                  # YOLO Detection Dataset
+│   ├── images/              # Train/Val images
+│   └── labels/              # YOLO format annotations
+│
+├── scripts/                  # Utility scripts
+│   ├── train_yolov8.sh      # Train YOLO detection
+│   └── ...
+│
+└── yolov8m.pt               # Pre-trained YOLO weights
 ```
 
-2. Convert VoTT JSON to YOLOv8 dataset:
+## Quick Start
+
+### 1. Chạy API locally
 
 ```bash
-python scripts/convert_vott_to_yolo.py --vott path/to/vott.json --images-dir path/to/images --out-dir dataset --val-split 0.2
+cd api
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
 ```
 
-3. Train with YOLOv8:
+### 2. Docker
 
 ```bash
-# quick training (single-run)
-./scripts/train_yolov8.sh dataset/data.yaml --epochs 100 --img 640 --batch 16
-
-# recommended: run a robust, long training in background and tail logs
-nohup ./scripts/train_yolov8.sh \
-  dataset/data.yaml \
-  model=yolov8m.pt \
-  epochs=150 \
-  imgsz=640 \
-  batch=8 \
-  device=0 \
-  workers=$(nproc) \
-  augment=1 \
-  optimizer=AdamW \
-  project=training \
-  name=yolov8m_aug_150ep > train_full.log 2>&1 &
-# then monitor:
-tail -f train_full.log
+cd api
+docker-compose up --build -d
 ```
 
-Notes on arguments and behavior:
-- `train_yolov8.sh` accepts `--key value`, `--key=value`, or `key=value` styles. Several aliases are supported: `img` → `imgsz`, `optim` → `optimizer`, `gpu` → `device`.
-- Boolean-like arguments such as `augment=1` are normalized to `augment=True` for compatibility with Ultralytics CLI. Some older/unsupported flags (e.g., `ema`) may be skipped with a warning—check `Resolved YOLO args:` in your log if an error occurs.
+### 3. Test API
 
-4. Export to TFLite (on your training machine or a server with TF installed):
+Import `api/postman_collection.json` vào Postman hoặc chạy test script:
+```bash
+python api/tests/test_api.py --folder /path/to/test/images --limit 10
+```
+
+## API Endpoints
+
+### Core Endpoints (Compatible với .NET API cũ)
+
+| Endpoint | Method | Auth | Description |
+|----------|--------|------|-------------|
+| `/health` | GET | None | Health check |
+| `/wakeUp` | POST | API Key | Warm up models |
+| `/detectAcne` | POST | API Key | Main endpoint - detect & classify |
+| `/config` | GET/PATCH | API Key | View/Update config |
+
+### Extended Endpoints
+
+| Endpoint | Method | Auth | Description |
+|----------|--------|------|-------------|
+| `/detect-only` | POST | API Key | Detection only |
+| `/classify-only` | POST | API Key | Classification only |
+| `/classes` | GET | None | List classes |
+| `/chat` | POST | Bearer Token | AI chatbot |
+
+### Authentication
+
+```
+# Detection API
+Authorization: Apikey detectAcneRandomFace2001VNZ
+
+# Chat API  
+Authorization: Bearer fBFYbcXZ0n975U5GU8Q4uoPbQEcOaTghkcwn2baYrfgCYyLSMU
+```
+
+## Response Format
+
+### /detectAcne Response
+```json
+{
+  "refId": "260103075618-xxxx",
+  "average": [{"type": "muntrungca", "label": "Mụn trứng cá", "percent": 0.137}],
+  "details": [{"x1": 276, "y1": 391, "x2": 286, "y2": 400, "data": [...]}]
+}
+```
+
+### /chat Response
+```json
+{
+  "response": "Mụn trứng cá là tình trạng phổ biến...",
+  "suggested_questions": ["Làm sao trị mụn?", "..."]
+}
+```
+
+## Training
+
+### Classification Model
 
 ```bash
-./scripts/export_to_tflite.sh runs/train/exp/weights/best.pt --quantize float16
+cd classification/scripts
+python train_classifier.py \
+    --dataset "/mnt/e/FaceDiaLabs/datasets/facedia/AnceSkin_Dataset_NEW" \
+    --epochs 30 \
+    --output-name "skin_classifier_v2"
 ```
 
-5. Run on Raspberry Pi 4:
+### Detection Model (YOLO)
 
-- Prefer to use TFLite Runtime on Pi instead of full TensorFlow for lighter install.
-- On Pi (depending on OS and architecture) install tflite-runtime wheel or pip package recommended for your OS. If you need a script, check official TensorFlow Lite guides.
+```bash
+./scripts/train_yolov8.sh
+```
 
-## Notes & tips 🔧
+## Models
 
-- The converter handles rectangle bounding boxes and polygon regions (it uses the bounding box of polygons).
-- For Raspberry Pi, convert to float16 or int8 (quantized) TFLite for speed and memory efficiency.
-- If you want hardware acceleration (Coral Edge TPU), export an EdgeTPU-compiled model (requires special conversion and quantization to uint8).
+- **Detection**: YOLOv8m → ONNX (~100MB)
+- **Classification**: MobileNetV2 → TFLite (~10MB, FP16: ~5MB)
 
-## Files added
-- `scripts/setup_env.sh` — creates venv and installs ultralytics, opencv, onnx, etc.
-- `scripts/convert_vott_to_yolo.py` — converter from VoTT JSON to YOLOv8 dataset
-- `scripts/train_yolov8.sh` — wrapper to start training using `yolo` CLI
-- `scripts/export_to_tflite.sh` — wrapper to export to TFLite using Ultralytics
+## Deploy to Pi 4
 
----
+API được tối ưu để chạy trên CPU (không cần GPU):
 
-If you want, I can:
-- Add a small inference script for Raspberry Pi that uses TFLite to run the exported model and perform detection on camera frames;
-- Provide a script to install the recommended TFLite runtime on Raspberry Pi (I'll need your Pi OS / architecture info).
+1. Build Docker image cho ARM64:
+```bash
+docker buildx build --platform linux/arm64 -t facedia-api:arm64 api/
+```
+
+2. Transfer image lên Pi 4
+
+3. Run:
+```bash
+docker run -d -p 8000:8000 \
+    -v $(pwd)/models:/app/models:ro \
+    --memory=2g \
+    facedia-api:arm64
+```
+
+Hoặc chạy trực tiếp:
+```bash
+pip install tflite-runtime onnxruntime
+cd api && uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+## Dataset Classes
+
+| Type | Label |
+|------|-------|
+| MunCam_MunBaNhon | Mụn cám/Mụn bã nhờn |
+| MunDauDen | Mụn đầu đen |
+| MunDauTrang | Mụn đầu trắng |
+| MunDinhRau_DauDinh | Mụn đỉnh râu/Đầu đỉnh |
+| MunMu | Mụn mủ |
+| MunNotNang_MunBoc | Mụn nốt nang/Mụn bọc |
+| MunThit | Mụn thịt |
+| MunTrungCa | Mụn trứng cá |
+| N_LoChanLong | Lỗ chân lông (excluded) |
+
+## Environment Variables
+
+```bash
+# API Config
+API_KEY=Apikey detectAcneRandomFace2001VNZ
+CHAT_TOKEN=fBFYbcXZ0n975U5GU8Q4uoPbQEcOaTghkcwn2baYrfgCYyLSMU
+
+# Model paths (optional - defaults to api/models/)
+DETECTION_MODEL_PATH=/app/models/detection/model.onnx
+CLASSIFICATION_MODEL_PATH=/app/models/classification/model.tflite
+
+# Gemini API for Chat (optional)
+GEMINI_API_KEY=your_gemini_api_key
+
+# Performance tuning
+DETECTION_CONFIDENCE=0.01  # Lower = more detections
+CLASSIFICATION_MIN_SCORE=0.05
+```
 

@@ -28,10 +28,13 @@ train_full.log
 *.pth
 *.onnx
 *.tflite
+*.keras
 weights/
 **/weights/
-# model artifacts under docker/api/model are large and should not be committed
-/docker/api/model/
+
+# Model artifacts (large files)
+api/models/
+classification/models/
 
 # Backups and temp files
 *.bak
@@ -64,3 +67,9 @@ build/
 # Other
 .env
 VOTT*
+
+# Chat data and logs
+api/data/*.txt
+api/data/*.log
+*_cache.txt
+chat_log_*.log

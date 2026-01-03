@@ -1,0 +1,339 @@
+{
+  "info": {
+    "_postman_id": "facedia-api-v2",
+    "name": "FaceDia API v2.0",
+    "description": "API nhận diện và phân loại mụn da sử dụng AI.\n\nCompatible với API .NET cũ.\n\n## Authentication\nSử dụng header `Authorization` với giá trị `Apikey detectAcneRandomFace2001VNZ`\n\n## Workflow\n1. Gọi `/wakeUp` để warm up models\n2. Upload ảnh qua `/detectAcne` để nhận kết quả\n3. Có thể điều chỉnh độ nhạy qua `/config`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "Apikey detectAcneRandomFace2001VNZ",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health & Status",
+      "item": [
+        {
+          "name": "Root",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            },
+            "description": "Root endpoint - kiểm tra API đang chạy"
+          }
+        },
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Kiểm tra trạng thái API và các models đã load"
+          }
+        },
+        {
+          "name": "Wake Up",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wakeUp",
+              "host": ["{{baseUrl}}"],
+              "path": ["wakeUp"]
+            },
+            "description": "Warm up models - gọi trước khi inference để tăng tốc request đầu tiên"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detection & Classification",
+      "item": [
+        {
+          "name": "Detect Acne (Main API)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Ảnh cần phân tích (JPG/PNG)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/detectAcne",
+              "host": ["{{baseUrl}}"],
+              "path": ["detectAcne"]
+            },
+            "description": "API chính - detect vùng mụn và phân loại.\n\n**Request:**\n- Method: POST\n- Content-Type: multipart/form-data\n- Body: file (image)\n\n**Response:**\n```json\n{\n  \"refId\": \"241231120000-uuid\",\n  \"average\": [\n    {\"type\": \"muntrungca\", \"label\": \"Mụn trứng cá\", \"percent\": 0.85}\n  ],\n  \"details\": [\n    {\n      \"x1\": 100, \"y1\": 100, \"x2\": 200, \"y2\": 200,\n      \"data\": [\n        {\"type\": \"muntrungca\", \"label\": \"Mụn trứng cá\", \"percent\": 0.85}\n      ]\n    }\n  ]\n}\n```"
+          }
+        },
+        {
+          "name": "Detect Only",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/detect-only",
+              "host": ["{{baseUrl}}"],
+              "path": ["detect-only"]
+            },
+            "description": "Chỉ detect bounding boxes, không classification.\n\n**Response:**\n```json\n{\n  \"count\": 3,\n  \"boxes\": [\n    {\"label\": \"face\", \"confidence\": 0.95, \"bbox\": [100, 100, 200, 200]}\n  ]\n}\n```"
+          }
+        },
+        {
+          "name": "Classify Only",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/classify-only",
+              "host": ["{{baseUrl}}"],
+              "path": ["classify-only"]
+            },
+            "description": "Chỉ classify ảnh (cho ảnh đã crop sẵn).\n\n**Response:**\n```json\n{\n  \"classifications\": [\n    {\"type\": \"muntrungca\", \"label\": \"Mụn trứng cá\", \"percent\": 0.85}\n  ]\n}\n```"
+          }
+        },
+        {
+          "name": "Get Classes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/classes",
+              "host": ["{{baseUrl}}"],
+              "path": ["classes"]
+            },
+            "description": "Lấy danh sách các class classification có sẵn"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Configuration",
+      "item": [
+        {
+          "name": "Get Config",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/config",
+              "host": ["{{baseUrl}}"],
+              "path": ["config"]
+            },
+            "description": "Lấy cấu hình hiện tại của API"
+          }
+        },
+        {
+          "name": "Update Config",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"detection_confidence\": 0.25,\n  \"classification_min_score\": 0.05,\n  \"iou_threshold\": 0.45\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/config",
+              "host": ["{{baseUrl}}"],
+              "path": ["config"]
+            },
+            "description": "Cập nhật cấu hình độ nhạy.\n\n**Parameters:**\n- `detection_confidence`: Ngưỡng confidence cho detection (0.0-1.0)\n- `classification_min_score`: Ngưỡng score tối thiểu cho classification (0.0-1.0)\n- `iou_threshold`: Ngưỡng IOU cho NMS detection (0.0-1.0)"
+          }
+        },
+        {
+          "name": "Update Detection Sensitivity - High",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"detection_confidence\": 0.1,\n  \"classification_min_score\": 0.01\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/config",
+              "host": ["{{baseUrl}}"],
+              "path": ["config"]
+            },
+            "description": "Tăng độ nhạy detection - phát hiện nhiều vùng hơn nhưng có thể có false positive"
+          }
+        },
+        {
+          "name": "Update Detection Sensitivity - Low",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"detection_confidence\": 0.5,\n  \"classification_min_score\": 0.2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/config",
+              "host": ["{{baseUrl}}"],
+              "path": ["config"]
+            },
+            "description": "Giảm độ nhạy detection - ít false positive hơn nhưng có thể miss một số vùng"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "item": [
+        {
+          "name": "Skincare Chat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer fBFYbcXZ0n975U5GU8Q4uoPbQEcOaTghkcwn2baYrfgCYyLSMU",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Làm sao để trị mụn trứng cá?\",\n  \"language\": \"vi\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/chat",
+              "host": ["{{baseUrl}}"],
+              "path": ["chat"]
+            },
+            "description": "AI chatbot tư vấn skincare.\n\n**Request:**\n```json\n{\n  \"question\": \"Câu hỏi của bạn\",\n  \"language\": \"vi\" // hoặc \"en\"\n}\n```\n\n**Response:**\n```json\n{\n  \"response\": \"Câu trả lời từ AI...\",\n  \"suggested_questions\": [\n    \"Câu hỏi liên quan 1\",\n    \"Câu hỏi liên quan 2\"\n  ]\n}\n```\n\n**Note:** Sử dụng Bearer token khác với API key."
+          }
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [""]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Status code is successful\", function () {",
+          "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+          "});"
+        ]
+      }
+    }
+  ]
+}

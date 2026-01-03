@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  facedia-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: facedia-api:2.0
+    container_name: facedia-api
+    restart: unless-stopped
+    
+    ports:
+      - "8000:8000"
+    
+    environment:
+      - API_KEY=Apikey detectAcneRandomFace2001VNZ
+      - CONFIG_PATH=/app/config/config.json
+      - DETECTION_CONFIDENCE=0.25
+      - CLASSIFICATION_MIN_SCORE=0.05
+    
+    volumes:
+      # Mount models directory
+      - ./models/detection:/app/models/detection:ro
+      - ./models/classification:/app/models/classification:ro
+      
+      # Mount config (optional - can override built-in config)
+      - ./config:/app/config:ro
+      
+      # Mount datasets for image storage
+      - ./datasets:/app/datasets
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    
+    # Resource limits (adjust for Pi 4)
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # Optional: Nginx reverse proxy
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: facedia-nginx
+  #   ports:
+  #     - "80:80"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/nginx.conf:ro
+  #   depends_on:
+  #     - facedia-api
+
+networks:
+  default:
+    name: facedia-network
