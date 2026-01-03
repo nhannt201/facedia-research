@@ -2,7 +2,7 @@
 # Optimized for Raspberry Pi 4 (ARM64) and x86_64
 
 # Use multi-stage build for smaller image
-FROM python:3.11-slim as builder
+FROM python:3.11-slim AS builder
 
 WORKDIR /build
 
