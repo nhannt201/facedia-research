@@ -73,3 +73,6 @@ api/data/*.txt
 api/data/*.log
 *_cache.txt
 chat_log_*.log
+
+dataset_*
+training_*
