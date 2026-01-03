@@ -142,15 +142,18 @@ class Chatbot:
         
         # Load main data file
         data_file = DATA_DIR / f'data_{self.language}.txt'
+        main_count = 0
         if data_file.exists():
             with open(data_file, 'r', encoding='utf-8') as f:
                 for line in f:
                     if '|' in line:
                         q, a = line.strip().split('|', 1)
                         data.append((q, a))
+                        main_count += 1
         
         # Load cache file
         cache_file = DATA_DIR / f'data_{self.language}_cache.txt'
+        cache_count = 0
         if cache_file.exists():
             with open(cache_file, 'r', encoding='utf-8') as f:
                 for line in f:
@@ -159,7 +162,9 @@ class Chatbot:
                         # Avoid duplicates
                         if not any(existing_q.lower() == q.lower() for existing_q, _ in data):
                             data.append((q, a))
+                            cache_count += 1
         
+        print(f"[Chat] Loaded {main_count} from main file, {cache_count} from cache. Total: {len(data)} Q&A pairs")
         return data
     
     def _save_to_cache(self, question: str, answer: str):
@@ -232,19 +237,26 @@ class Chatbot:
                 'suggested_questions': List[str]
             }
         """
+        print(f"[Chat] === Processing question: '{user_input[:50]}...' ===")
+        print(f"[Chat] Data loaded: {len(self.data)} Q&A pairs, sklearn={HAS_SKLEARN}")
+        
         # Log question
         logger = get_logger(self.language)
         logger.info(user_input)
         
-        # Check cache first
+        # Check cache first (exact match)
+        print(f"[Chat] Step 1: Checking exact match...")
         cached = self._get_cached_answer(user_input)
         if cached:
+            print(f"[Chat] ✓ EXACT MATCH FOUND - returning cached answer")
             return {
                 'response': cached,
                 'suggested_questions': self._suggest_questions(user_input)
             }
+        print(f"[Chat] Step 1: No exact match found")
         
         # Check similar questions - prioritize cache over Ollama
+        print(f"[Chat] Step 2: Checking similar questions (threshold={SIMILARITY_THRESHOLD})...")
         local_suggestions = self._suggest_questions(user_input)
         if HAS_SKLEARN and self.data and self.vectorizer is not None:
             try:

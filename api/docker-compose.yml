@@ -23,6 +23,9 @@ services:
       
       # Mount datasets for image storage
       - ./datasets:/app/datasets
+      
+      # Mount data directory for chat cache (Q&A pairs)
+      - ./data:/app/data
     
     # healthcheck:
     #   test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
