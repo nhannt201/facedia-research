@@ -12,3 +12,10 @@ numpy>=1.24.0
 Pillow>=10.0.0
 opencv-python-headless>=4.8.0  # For image preprocessing (headless = no GUI)
 onnxruntime>=1.16.0  # ONNX Runtime CPU only
+tflite-runtime>=2.14.0  # TFLite for ARM64 (lightweight, no full TensorFlow needed)
+
+# Chat feature (optional)
+scikit-learn>=1.3.0
+
+# Config
+pydantic>=2.0.0d)
