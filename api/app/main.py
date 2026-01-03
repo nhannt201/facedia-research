@@ -9,11 +9,15 @@ import os
 import io
 import uuid
 import asyncio
+import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 from collections import defaultdict
 from contextlib import asynccontextmanager
+
+# Suppress numpy warnings on ARM (Pi 4)
+warnings.filterwarnings('ignore', category=UserWarning, module='numpy')
 
 from fastapi import FastAPI, File, UploadFile, HTTPException, Header, Request, Depends
 from fastapi.responses import JSONResponse
@@ -22,7 +26,7 @@ from PIL import Image
 
 from .config import get_config, reload_config, AppConfig
 from .schemas import (
-    DetectAcneResponse, HealthResponse, WakeUpResponse, 
+    DetectAcneResponse, HealthResponse,
     ErrorResponse, ConfigUpdate, ConfigResponse,
     BoxDetail, ClassificationResult, AverageResult
 )
@@ -157,8 +161,8 @@ async def health():
     config = get_config()
     return HealthResponse(
         status="ok",
-        detection_model=config.detection.model_path if models.is_detection_loaded() else None,
-        classification_model=config.classification.model_path if models.is_classification_loaded() else None,
+        # detection_model=config.detection.model_path if models.is_detection_loaded() else None,
+        # classification_model=config.classification.model_path if models.is_classification_loaded() else None,
         detection_loaded=models.is_detection_loaded(),
         classification_loaded=models.is_classification_loaded()
     )

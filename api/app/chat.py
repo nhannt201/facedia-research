@@ -224,14 +224,16 @@ class Chatbot:
                 'suggested_questions': self._suggest_questions(user_input)
             }
         
-        # Check similar questions (>80% match)
+        # Check similar questions (>70% match) - prioritize cache over Ollama
         local_suggestions = self._suggest_questions(user_input)
         if HAS_SKLEARN and self.data and self.vectorizer is not None:
             try:
                 user_vec = self.vectorizer.transform([user_input])
                 similarities = cosine_similarity(user_vec, self.embeddings)[0]
-                if np.max(similarities) >= 0.8:
+                max_sim = np.max(similarities)
+                if max_sim >= 0.7:  # Lowered from 0.8 to use cache more
                     idx = np.argmax(similarities)
+                    print(f"[Chat] Cache hit (similarity: {max_sim:.2f})")
                     return {
                         'response': self.data[idx][1].replace('\\n', '\n'),
                         'suggested_questions': local_suggestions
@@ -239,7 +241,7 @@ class Chatbot:
             except Exception:
                 pass
         
-        # Call Ollama API
+        # Fallback: Call Ollama API (only if no cache match)
         answer, api_suggestions = call_ollama_api(user_input, self.language)
         
         if answer:
