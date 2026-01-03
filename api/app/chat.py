@@ -1,15 +1,13 @@
 """
 FaceDia Chat Module - AI-powered skincare chatbot.
-Uses Google Gemini API for responses.
+Uses Ollama for self-hosted LLM responses.
 """
 
 import os
-import json
 import logging
 import requests
 from pathlib import Path
 from typing import List, Optional, Dict, Any, Tuple
-from dataclasses import dataclass
 import numpy as np
 
 try:
@@ -24,8 +22,19 @@ except ImportError:
 # CONFIGURATION
 # =============================================================================
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")  # Use stable version
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://100.91.45.66:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:1b-it-qat")
+
+# Ollama generation options (optimized for Pi 4)
+OLLAMA_OPTIONS = {
+    "num_ctx": 1024,        # Context window (smaller = faster, default 2048)
+    "num_predict": 256,     # Max tokens to generate (limit response length)
+    "temperature": 0.7,     # Creativity (0.0-1.0)
+    "top_k": 40,            # Top-k sampling
+    "top_p": 0.9,           # Nucleus sampling
+    "repeat_penalty": 1.1,  # Avoid repetition
+    "num_thread": 4,        # CPU threads for Pi 4 (4 cores)
+}
 
 # Data directory for chat cache
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -37,48 +46,47 @@ def get_logger(language: str) -> logging.Logger:
     logger.setLevel(logging.INFO)
     if not logger.handlers:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        handler = logging.FileHandler(DATA_DIR / f'chat_log_{language}.log', encoding='utf-8')
+        handler = logging.FileHandler(DATA_DIR / f'user_questions_{language}.log', encoding='utf-8')
         handler.setFormatter(logging.Formatter('%(asctime)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S'))
         logger.addHandler(handler)
     return logger
 
 
 # =============================================================================
-# GEMINI API
+# OLLAMA API
 # =============================================================================
 
-def call_gemini_api(user_input: str, language: str = "vi") -> Tuple[Optional[str], List[str]]:
+def call_ollama_api(user_input: str, language: str = "vi") -> Tuple[Optional[str], List[str]]:
     """
-    Call Gemini API for chat response.
+    Call Ollama API for chat response.
     
     Returns:
         Tuple of (answer, suggested_questions)
     """
-    if not GEMINI_API_KEY:
-        return None, []
-    
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+        url = f"{OLLAMA_HOST}/api/generate"
         
         prompt = (
             f"Bạn là trợ lý chatbot của FaceDia, chuyên tư vấn giải đáp tất cả các vấn đề về mụn, chăm sóc da, skincare. "
-            f"Hãy trả lời câu hỏi sau bằng ngôn ngữ {language} một cách đầy đủ. "
-            f"Sau đó, thêm một dòng '---', rồi liệt kê 3 câu hỏi liên quan mà người dùng có thể quan tâm, mỗi câu trên một dòng. "
-            f"Không sử dụng markdown. "
+            f"Hãy trả lời câu hỏi sau bằng ngôn ngữ {language} một cách đầy đủ trên một dòng, có thể dài một chút như đoạn văn linh hoạt dựa theo câu hỏi. Sau đó, ở dòng tiếp theo, "
+            f"chỉ cần thêm một dòng chứa '---' (ba dấu gạch ngang), và tiếp theo, liệt kê 3 câu hỏi liên quan (không thêm số thứ tự đầu câu) mà "
+            f"người dùng có thể quan tâm, mỗi câu hỏi trên một dòng. Đảm bảo rằng cả câu trả lời và các câu hỏi liên quan "
+            f"đều không chứa định dạng markdown (không có dấu **, * hoặc ). "
             f"Câu hỏi: {user_input}"
         )
         
         payload = {
-            "contents": [{
-                "parts": [{"text": prompt}]
-            }]
+            "model": OLLAMA_MODEL,
+            "prompt": prompt,
+            "stream": False,
+            "options": OLLAMA_OPTIONS
         }
         
-        response = requests.post(url, headers={'Content-Type': 'application/json'}, json=payload, timeout=30)
+        response = requests.post(url, json=payload, timeout=120)  # Longer timeout for Pi 4
         
         if response.status_code == 200:
             data = response.json()
-            full_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+            full_text = data.get("response", "").strip()
             
             # Split by separator
             parts = full_text.split('---')
@@ -94,11 +102,11 @@ def call_gemini_api(user_input: str, language: str = "vi") -> Tuple[Optional[str
             
             return answer, suggestions[:3]
         else:
-            print(f"[Chat] Gemini API error: {response.text}")
+            print(f"[Chat] Ollama API error: {response.status_code} - {response.text}")
             return None, []
-            
+        
     except Exception as e:
-        print(f"[Chat] Error calling Gemini API: {e}")
+        print(f"[Chat] Ollama API error: {e}")
         return None, []
 
 
@@ -231,8 +239,8 @@ class Chatbot:
             except Exception:
                 pass
         
-        # Call Gemini API
-        answer, api_suggestions = call_gemini_api(user_input, self.language)
+        # Call Ollama API
+        answer, api_suggestions = call_ollama_api(user_input, self.language)
         
         if answer:
             # Cache the response
@@ -243,6 +251,6 @@ class Chatbot:
             }
         
         return {
-            'response': "Xin lỗi, tôi không thể trả lời câu hỏi này. Vui lòng thử lại sau.",
+            'response': "unknown",
             'suggested_questions': local_suggestions
         }

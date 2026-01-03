@@ -121,10 +121,15 @@ app.add_middleware(
 # AUTHENTICATION
 # =============================================================================
 
+# Admin API key for sensitive operations (config, etc.)
+ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "FaceDiaAdminKey2026SecureAccess")
+
+
 def verify_api_key(authorization: Optional[str] = Header(None)) -> bool:
-    """Verify API key from Authorization header."""
+    """Verify API key from Authorization header (public routes)."""
     config = get_config()
-    if authorization != config.api_key:
+    # Accept both public API key and admin key for public routes
+    if authorization not in [config.api_key, ADMIN_API_KEY]:
         raise HTTPException(
             status_code=401,
             detail="Unauthorized - Invalid API key"
@@ -132,15 +137,19 @@ def verify_api_key(authorization: Optional[str] = Header(None)) -> bool:
     return True
 
 
+def verify_admin_key(authorization: Optional[str] = Header(None)) -> bool:
+    """Verify Admin API key (sensitive routes only)."""
+    if authorization != ADMIN_API_KEY:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden - Admin access required"
+        )
+    return True
+
+
 # =============================================================================
 # ENDPOINTS
 # =============================================================================
-
-@app.get("/")
-async def root():
-    """Root endpoint."""
-    return {"message": "FaceDia Acne Detection API", "version": "2.0.0"}
-
 
 @app.get("/health", response_model=HealthResponse)
 async def health():
@@ -153,16 +162,6 @@ async def health():
         detection_loaded=models.is_detection_loaded(),
         classification_loaded=models.is_classification_loaded()
     )
-
-
-@app.post("/wakeUp", response_model=WakeUpResponse)
-async def wake_up(authorized: bool = Depends(verify_api_key)):
-    """
-    Wake up endpoint - warms up models for faster inference.
-    Compatible with .NET API.
-    """
-    models.warmup_models()
-    return WakeUpResponse()
 
 
 @app.post("/detectAcne", response_model=DetectAcneResponse)
@@ -305,8 +304,8 @@ async def detect_acne(
 
 
 @app.get("/config", response_model=ConfigResponse)
-async def get_current_config(authorized: bool = Depends(verify_api_key)):
-    """Get current API configuration."""
+async def get_current_config(authorized: bool = Depends(verify_admin_key)):
+    """Get current API configuration. (Admin only)"""
     config = get_config()
     return ConfigResponse(
         detection_confidence=config.detection.confidence_threshold,
@@ -319,10 +318,10 @@ async def get_current_config(authorized: bool = Depends(verify_api_key)):
 @app.patch("/config", response_model=ConfigResponse)
 async def update_config(
     updates: ConfigUpdate,
-    authorized: bool = Depends(verify_api_key)
+    authorized: bool = Depends(verify_admin_key)
 ):
     """
-    Update API configuration at runtime.
+    Update API configuration at runtime. (Admin only)
     Allows adjusting sensitivity without restart.
     """
     config = get_config()
