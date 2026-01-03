@@ -25,16 +25,21 @@ except ImportError:
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://100.91.45.66:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:1b-it-qat")
 
-# Ollama generation options (optimized for Pi 4)
+# Ollama generation options (optimized for speed)
 OLLAMA_OPTIONS = {
-    "num_ctx": 1024,        # Context window (smaller = faster, default 2048)
-    "num_predict": 256,     # Max tokens to generate (limit response length)
-    "temperature": 0.7,     # Creativity (0.0-1.0)
-    "top_k": 40,            # Top-k sampling
-    "top_p": 0.9,           # Nucleus sampling
-    "repeat_penalty": 1.1,  # Avoid repetition
+    "num_ctx": 512,         # Context window (smaller = faster, reduced from 1024)
+    "num_predict": 150,     # Max tokens to generate (shorter = faster, reduced from 256)
+    "temperature": 0.5,     # Lower creativity = faster decisions
+    "top_k": 20,            # Reduced top-k sampling (faster)
+    "top_p": 0.8,           # Tighter nucleus sampling
+    "repeat_penalty": 1.05, # Lighter penalty
     "num_thread": 4,        # CPU threads for Pi 4 (4 cores)
+    "num_batch": 256,       # Batch size for prompt processing
+    "num_gpu": 0,           # Disable GPU if not available
 }
+
+# Similarity threshold for cache matching (lower = more cache hits, less Ollama calls)
+SIMILARITY_THRESHOLD = 0.55  # Lowered from 0.7 to use cache more aggressively
 
 # Data directory for chat cache
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -172,10 +177,25 @@ class Chatbot:
             self.vectorizer = TfidfVectorizer()
             self.embeddings = self.vectorizer.fit_transform([q for q, _ in self.data])
     
+    def _normalize_question(self, text: str) -> str:
+        """Normalize question for better matching."""
+        import re
+        # Lowercase, remove extra spaces, remove punctuation at end
+        text = text.strip().lower()
+        text = re.sub(r'\s+', ' ', text)  # Normalize whitespace
+        text = re.sub(r'[?!.,;:]+$', '', text)  # Remove trailing punctuation
+        text = re.sub(r'^[\s\-–—]+|[\s\-–—]+$', '', text)  # Strip dashes
+        # Normalize common variations (keep Vietnamese accents)
+        text = text.replace('không', 'ko').replace('được', 'dc').replace('với', 'vs')
+        text = text.replace('ạ', '').replace('nhé', '').replace('nha', '').replace('vậy', '')
+        return text.strip()
+    
     def _get_cached_answer(self, question: str) -> Optional[str]:
-        """Find exact match in cache."""
+        """Find exact match in cache (with normalization)."""
+        norm_q = self._normalize_question(question)
         for q, a in self.data:
-            if q.strip().lower() == question.strip().lower():
+            if self._normalize_question(q) == norm_q:
+                print(f"[Chat] Exact cache hit: '{question[:50]}...'")
                 return a.replace('\\n', '\n')
         return None
     
@@ -224,22 +244,29 @@ class Chatbot:
                 'suggested_questions': self._suggest_questions(user_input)
             }
         
-        # Check similar questions (>70% match) - prioritize cache over Ollama
+        # Check similar questions - prioritize cache over Ollama
         local_suggestions = self._suggest_questions(user_input)
         if HAS_SKLEARN and self.data and self.vectorizer is not None:
             try:
                 user_vec = self.vectorizer.transform([user_input])
                 similarities = cosine_similarity(user_vec, self.embeddings)[0]
                 max_sim = np.max(similarities)
-                if max_sim >= 0.7:  # Lowered from 0.8 to use cache more
-                    idx = np.argmax(similarities)
-                    print(f"[Chat] Cache hit (similarity: {max_sim:.2f})")
+                idx = np.argmax(similarities)
+                matched_q = self.data[idx][0][:60]
+                
+                # Log for debugging
+                print(f"[Chat] Best match: '{matched_q}...' (similarity: {max_sim:.2f})")
+                
+                if max_sim >= SIMILARITY_THRESHOLD:  # Using global threshold (default 0.55)
+                    print(f"[Chat] ✓ Cache HIT - returning cached answer")
                     return {
                         'response': self.data[idx][1].replace('\\n', '\n'),
                         'suggested_questions': local_suggestions
                     }
-            except Exception:
-                pass
+                else:
+                    print(f"[Chat] ✗ Cache MISS (threshold: {SIMILARITY_THRESHOLD}) - calling Ollama")
+            except Exception as e:
+                print(f"[Chat] Similarity check error: {e}")
         
         # Fallback: Call Ollama API (only if no cache match)
         answer, api_suggestions = call_ollama_api(user_input, self.language)
