@@ -269,27 +269,27 @@ def train_detection(
     output_dir: Path,
     epochs: int = 100,
     batch_size: int = 16,
-    img_size: int = 640,
+    img_size: int = 960,
     model_size: str = 'm',
     logger=None
 ):
     """
-    Train YOLOv8 with optimized settings.
+    Train YOLOv8 optimized for SMALL OBJECT detection (acne/mụn).
     
-    Optimizations:
-    - Multi-scale training
-    - Mosaic augmentation (auto)
-    - Better learning rate schedule
-    - Increased patience for early stopping
-    - Mixed precision training
+    Key optimizations for small objects:
+    - Larger image size (960) for better small object detection
+    - Reduced augmentation to preserve small objects
+    - Disabled mosaic/mixup/copy_paste that harm small objects
     """
     from ultralytics import YOLO
     
     log = logger.info if logger else print
     
     log("=" * 60)
-    log("YOLOV8 DETECTION TRAINING")
+    log("YOLOV8 DETECTION TRAINING (Small Object Optimized)")
     log("=" * 60)
+    log(f"Image size: {img_size} (larger for small object detection)")
+    log(f"Batch size: {batch_size}")
     
     # Model selection
     model_name = f'yolov8{model_size}.pt'
@@ -297,13 +297,13 @@ def train_detection(
     
     model = YOLO(model_name)
     
-    # Training with optimized params
+    # Training with SMALL OBJECT optimized params
     results = model.train(
         data=str(data_yaml),
         epochs=epochs,
         imgsz=img_size,
         batch=batch_size,
-        patience=50,  # More patience for better convergence
+        patience=50,
         device=0,
         workers=4,
         project=str(output_dir),
@@ -313,39 +313,40 @@ def train_detection(
         
         # Optimizer settings
         optimizer='AdamW',
-        lr0=0.001,        # Initial learning rate
-        lrf=0.01,         # Final learning rate factor
+        lr0=0.001,
+        lrf=0.01,
         momentum=0.937,
         weight_decay=0.0005,
-        warmup_epochs=5,  # More warmup
+        warmup_epochs=5,
         warmup_momentum=0.8,
         warmup_bias_lr=0.1,
         
-        # Augmentation (strong)
-        hsv_h=0.015,      # HSV-Hue augmentation
-        hsv_s=0.7,        # HSV-Saturation augmentation
-        hsv_v=0.4,        # HSV-Value augmentation
-        degrees=10.0,     # Rotation
-        translate=0.1,    # Translation
-        scale=0.5,        # Scale (+/- 50%)
-        shear=2.0,        # Shear
-        perspective=0.0001,
-        flipud=0.0,       # No vertical flip for face detection
-        fliplr=0.5,       # Horizontal flip
-        mosaic=1.0,       # Mosaic augmentation
-        mixup=0.1,        # Mixup augmentation
-        copy_paste=0.1,   # Copy-paste augmentation
+        # SMALL OBJECT optimized augmentation (reduced)
+        hsv_h=0.015,      # Keep - doesn't affect size
+        hsv_s=0.5,        # Slightly reduced
+        hsv_v=0.3,        # Slightly reduced
+        degrees=5.0,      # Reduced rotation (was 10)
+        translate=0.1,    # Keep small translation
+        scale=0.3,        # Reduced from 0.5 - important for small objects!
+        shear=0.0,        # Disabled - can distort small objects
+        perspective=0.0,  # Disabled - can distort small objects
+        flipud=0.0,       # No vertical flip
+        fliplr=0.5,       # Keep horizontal flip
+        mosaic=0.3,       # Reduced from 1.0 - mosaic harms small objects
+        mixup=0.0,        # Disabled - harms small objects
+        copy_paste=0.0,   # Disabled - can cause confusion
+        erasing=0.0,      # Disabled - can erase small objects
         
         # Other settings
-        close_mosaic=15,  # Disable mosaic for last 15 epochs
-        box=7.5,          # Box loss gain
-        cls=0.5,          # Classification loss gain
-        dfl=1.5,          # Distribution focal loss gain
-        nbs=64,           # Nominal batch size
+        close_mosaic=20,  # Disable mosaic earlier (was 15)
+        box=7.5,
+        cls=0.5,
+        dfl=1.5,
+        nbs=64,
         
         # Save settings
         save=True,
-        save_period=10,   # Save checkpoint every 10 epochs
+        save_period=10,
         plots=True,
         
         # Verbose
@@ -723,7 +724,7 @@ def main():
                 output_dir=OUTPUT_DIR,
                 epochs=args.epochs_det,
                 batch_size=args.batch_det,
-                img_size=640,
+                img_size=960,  # Larger for small object (acne) detection
                 model_size='m',
                 logger=logger
             )

@@ -24,7 +24,7 @@ pkill -f "optimized_training.py" 2>/dev/null || true
 sleep 2
 
 # Start Detection Training in background
-echo "[1] Starting DETECTION training..."
+echo "[1] Starting DETECTION training (imgsz=960, batch=8)..."
 DET_LOG="$LOG_DIR/detection_$TIMESTAMP.log"
 nohup $PYTHON "$PROJECT_DIR/scripts/optimized_training.py" \
     --mode detection \
