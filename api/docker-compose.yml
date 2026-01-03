@@ -12,11 +12,8 @@ services:
     ports:
       - "8000:8000"
     
-    environment:
-      - API_KEY=Apikey detectAcneRandomFace2001VNZ
-      - CONFIG_PATH=/app/config/config.json
-      - DETECTION_CONFIDENCE=0.25
-      - CLASSIFICATION_MIN_SCORE=0.05
+    env_file:
+      - .env
     
     volumes:
       # Mount models directory
@@ -35,14 +32,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
-    
-    # Resource limits (adjust for Pi 4)
-    deploy:
-      resources:
-        limits:
-          memory: 2G
-        reservations:
-          memory: 512M
 
   # Optional: Nginx reverse proxy
   # nginx:
@@ -57,4 +46,5 @@ services:
 
 networks:
   default:
-    name: facedia-network
+    name: web
+    external: true
