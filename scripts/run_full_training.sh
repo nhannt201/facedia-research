@@ -24,11 +24,14 @@ pkill -f "optimized_training.py" 2>/dev/null || true
 sleep 2
 
 # Start Detection Training in background
-echo "[1] Starting DETECTION training (imgsz=960, batch=8)..."
+echo "[1] Starting DETECTION training (2-stage: 640->896)..."
+echo "    Stage 1: imgsz=640, 80 epochs (learn patterns)"
+echo "    Stage 2: imgsz=896, 30 epochs (fine-tune small objects)"
 DET_LOG="$LOG_DIR/detection_$TIMESTAMP.log"
 nohup $PYTHON "$PROJECT_DIR/scripts/optimized_training.py" \
     --mode detection \
-    --epochs-det 100 \
+    --epochs-stage1 80 \
+    --epochs-stage2 30 \
     --batch-det 16 \
     > "$DET_LOG" 2>&1 &
 DET_PID=$!

@@ -262,83 +262,162 @@ names: {class_names}
 
 
 # =============================================================================
-# DETECTION TRAINING (YOLOv8 with optimizations)
+# DETECTION TRAINING (YOLOv8 - 2 Stage Training)
 # =============================================================================
 def train_detection(
     data_yaml: Path,
     output_dir: Path,
-    epochs: int = 100,
+    epochs_stage1: int = 80,
+    epochs_stage2: int = 30,
     batch_size: int = 16,
-    img_size: int = 960,
     model_size: str = 'm',
     logger=None
 ):
     """
-    Train YOLOv8 optimized for SMALL OBJECT detection (acne/mụn).
+    Train YOLOv8 with 2-STAGE approach for small object detection (acne/mụn).
     
-    Key optimizations for small objects:
-    - Larger image size (960) for better small object detection
-    - Reduced augmentation to preserve small objects
-    - Disabled mosaic/mixup/copy_paste that harm small objects
+    Stage 1: imgsz=640, learn patterns quickly
+    Stage 2: imgsz=896, fine-tune for small objects
+    
+    This is MUCH faster than training 960 from scratch!
     """
     from ultralytics import YOLO
     
     log = logger.info if logger else print
     
     log("=" * 60)
-    log("YOLOV8 DETECTION TRAINING (Small Object Optimized)")
+    log("YOLOV8 2-STAGE DETECTION TRAINING")
     log("=" * 60)
-    log(f"Image size: {img_size} (larger for small object detection)")
-    log(f"Batch size: {batch_size}")
     
-    # Model selection
+    # =========================================================================
+    # STAGE 1: Learn patterns with 640
+    # =========================================================================
+    log("\n" + "=" * 60)
+    log("STAGE 1: Learning patterns (imgsz=640)")
+    log("=" * 60)
+    log(f"Epochs: {epochs_stage1}, Batch: {batch_size}, LR: 0.003")
+    
     model_name = f'yolov8{model_size}.pt'
     log(f"Base model: {model_name}")
     
     model = YOLO(model_name)
     
-    # Training with SMALL OBJECT optimized params
-    results = model.train(
+    # Stage 1 training - faster learning
+    results1 = model.train(
         data=str(data_yaml),
-        epochs=epochs,
-        imgsz=img_size,
+        epochs=epochs_stage1,
+        imgsz=640,
         batch=batch_size,
-        patience=50,
+        patience=30,
         device=0,
-        workers=4,
+        workers=8,
         project=str(output_dir),
-        name='detection',
+        name='detection_stage1',
         exist_ok=True,
         pretrained=True,
+        cache='ram',  # Cache images in RAM for faster training
         
-        # Optimizer settings
+        # Optimizer - higher LR for faster learning
         optimizer='AdamW',
-        lr0=0.001,
+        lr0=0.003,        # Higher LR for stage 1
         lrf=0.01,
         momentum=0.937,
         weight_decay=0.0005,
-        warmup_epochs=5,
+        warmup_epochs=3,
         warmup_momentum=0.8,
         warmup_bias_lr=0.1,
         
-        # SMALL OBJECT optimized augmentation (reduced)
-        hsv_h=0.015,      # Keep - doesn't affect size
-        hsv_s=0.5,        # Slightly reduced
-        hsv_v=0.3,        # Slightly reduced
-        degrees=5.0,      # Reduced rotation (was 10)
-        translate=0.1,    # Keep small translation
-        scale=0.3,        # Reduced from 0.5 - important for small objects!
-        shear=0.0,        # Disabled - can distort small objects
-        perspective=0.0,  # Disabled - can distort small objects
-        flipud=0.0,       # No vertical flip
-        fliplr=0.5,       # Keep horizontal flip
-        mosaic=0.3,       # Reduced from 1.0 - mosaic harms small objects
-        mixup=0.0,        # Disabled - harms small objects
-        copy_paste=0.0,   # Disabled - can cause confusion
-        erasing=0.0,      # Disabled - can erase small objects
+        # Good augmentation for learning patterns
+        hsv_h=0.015,
+        hsv_s=0.7,
+        hsv_v=0.4,
+        degrees=10.0,
+        translate=0.1,
+        scale=0.5,
+        shear=2.0,
+        perspective=0.0001,
+        flipud=0.0,
+        fliplr=0.5,
+        mosaic=0.5,       # Moderate mosaic
+        mixup=0.1,        # Light mixup
+        copy_paste=0.1,   # Light copy-paste
+        erasing=0.2,      # Light erasing
         
         # Other settings
-        close_mosaic=20,  # Disable mosaic earlier (was 15)
+        close_mosaic=15,
+        box=7.5,
+        cls=0.5,
+        dfl=1.5,
+        nbs=64,
+        
+        # Save settings
+        save=True,
+        save_period=20,
+        plots=True,
+        verbose=True,
+    )
+    
+    log("Stage 1 completed!")
+    
+    # Get stage 1 best model
+    stage1_best = output_dir / 'detection_stage1' / 'weights' / 'best.pt'
+    if not stage1_best.exists():
+        stage1_best = output_dir / 'detection_stage1' / 'weights' / 'last.pt'
+    
+    # =========================================================================
+    # STAGE 2: Fine-tune with 896 for small objects
+    # =========================================================================
+    log("\n" + "=" * 60)
+    log("STAGE 2: Fine-tuning for small objects (imgsz=896)")
+    log("=" * 60)
+    log(f"Epochs: {epochs_stage2}, Batch: {batch_size // 2}, LR: 0.001")
+    log(f"Resume from: {stage1_best}")
+    
+    # Load stage 1 model
+    model2 = YOLO(str(stage1_best))
+    
+    # Stage 2 training - fine-tune for small objects
+    results2 = model2.train(
+        data=str(data_yaml),
+        epochs=epochs_stage2,
+        imgsz=896,
+        batch=batch_size // 2,  # Smaller batch for larger image
+        patience=20,
+        device=0,
+        workers=8,
+        project=str(output_dir),
+        name='detection_stage2',
+        exist_ok=True,
+        cache='ram',
+        
+        # Optimizer - lower LR for fine-tuning
+        optimizer='AdamW',
+        lr0=0.001,        # Lower LR for fine-tuning
+        lrf=0.01,
+        momentum=0.937,
+        weight_decay=0.0005,
+        warmup_epochs=2,
+        warmup_momentum=0.8,
+        warmup_bias_lr=0.05,
+        
+        # Reduced augmentation for fine-tuning small objects
+        hsv_h=0.015,
+        hsv_s=0.5,
+        hsv_v=0.3,
+        degrees=5.0,      # Less rotation
+        translate=0.1,
+        scale=0.3,        # Less scale variation
+        shear=0.0,        # No shear
+        perspective=0.0,  # No perspective
+        flipud=0.0,
+        fliplr=0.5,
+        mosaic=0.2,       # Very light mosaic
+        mixup=0.0,        # No mixup
+        copy_paste=0.0,   # No copy-paste
+        erasing=0.0,      # No erasing
+        
+        # Other settings
+        close_mosaic=10,  # Disable mosaic early
         box=7.5,
         cls=0.5,
         dfl=1.5,
@@ -348,23 +427,25 @@ def train_detection(
         save=True,
         save_period=10,
         plots=True,
-        
-        # Verbose
         verbose=True,
     )
     
-    log("Training completed!")
+    log("Stage 2 completed!")
+    log("2-Stage training completed!")
     
-    # Export to ONNX
-    best_model_path = output_dir / 'detection' / 'weights' / 'best.pt'
+    # Export to ONNX (use 896 for inference)
+    best_model_path = output_dir / 'detection_stage2' / 'weights' / 'best.pt'
+    if not best_model_path.exists():
+        best_model_path = output_dir / 'detection_stage2' / 'weights' / 'last.pt'
+    
     if best_model_path.exists():
-        log(f"Exporting best model to ONNX...")
+        log(f"Exporting best model to ONNX (imgsz=896)...")
         best_model = YOLO(str(best_model_path))
         
-        # Export ONNX
+        # Export ONNX with 896
         onnx_path = best_model.export(
             format='onnx',
-            imgsz=img_size,
+            imgsz=896,
             simplify=True,
             dynamic=False,
             opset=12
@@ -674,7 +755,8 @@ def train_classification(
 def main():
     parser = argparse.ArgumentParser(description='FaceDia Optimized Training')
     parser.add_argument('--mode', choices=['detection', 'classification', 'all'], default='all')
-    parser.add_argument('--epochs-det', type=int, default=100, help='Detection epochs')
+    parser.add_argument('--epochs-stage1', type=int, default=80, help='Detection stage 1 epochs (640)')
+    parser.add_argument('--epochs-stage2', type=int, default=30, help='Detection stage 2 epochs (896)')
     parser.add_argument('--epochs-cls', type=int, default=80, help='Classification epochs')
     parser.add_argument('--fine-tune-epochs', type=int, default=30)
     parser.add_argument('--batch-det', type=int, default=16)
@@ -717,14 +799,14 @@ def main():
                 val_split=0.2, min_box_size=3, logger=logger
             )
             
-            # Train
+            # Train with 2-stage approach
             data_yaml = DATASET_OUT / 'data.yaml'
             onnx_path = train_detection(
                 data_yaml=data_yaml,
                 output_dir=OUTPUT_DIR,
-                epochs=args.epochs_det,
+                epochs_stage1=args.epochs_stage1,
+                epochs_stage2=args.epochs_stage2,
                 batch_size=args.batch_det,
-                img_size=960,  # Larger for small object (acne) detection
                 model_size='m',
                 logger=logger
             )
