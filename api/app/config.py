@@ -41,12 +41,16 @@ class ClassificationConfig:
     metadata_path: str = ""
     min_score: float = 0.05
     exclude_classes: List[str] = field(default_factory=lambda: ["N_LoChanLong"])
+    use_context_padding: bool = False
+    padding_factor: float = 2.0
+    min_crop_size: int = 20  # Minimum bbox size (width or height) to classify
     
     def __post_init__(self):
         if not self.model_path:
             self.model_path = str(BASE_DIR / "models/classification/model.tflite")
         if not self.metadata_path:
             self.metadata_path = str(BASE_DIR / "models/classification/model_metadata.json")
+
 
 
 @dataclass
@@ -112,6 +116,9 @@ class AppConfig:
                 metadata_path=resolve_path(data.get("CLASSIFICATION", {}).get("METADATA_PATH", "")),
                 min_score=data.get("CLASSIFICATION", {}).get("MIN_SCORE", ClassificationConfig.min_score),
                 exclude_classes=data.get("CLASSIFICATION", {}).get("EXCLUDE_CLASSES", ClassificationConfig().exclude_classes),
+                use_context_padding=data.get("CLASSIFICATION", {}).get("USE_CONTEXT_PADDING", ClassificationConfig.use_context_padding),
+                padding_factor=data.get("CLASSIFICATION", {}).get("PADDING_FACTOR", ClassificationConfig.padding_factor),
+                min_crop_size=data.get("CLASSIFICATION", {}).get("MIN_CROP_SIZE", ClassificationConfig.min_crop_size),
             ),
             queue=QueueConfig(
                 max_size=data.get("QUEUE", {}).get("MAX_SIZE", QueueConfig.max_size),
@@ -167,6 +174,12 @@ class AppConfig:
             config.classification.model_path = os.environ["CLASSIFICATION_MODEL_PATH"]
         if os.environ.get("CLASSIFICATION_MIN_SCORE"):
             config.classification.min_score = float(os.environ["CLASSIFICATION_MIN_SCORE"])
+        if os.environ.get("CLASSIFICATION_USE_CONTEXT_PADDING"):
+            config.classification.use_context_padding = os.environ["CLASSIFICATION_USE_CONTEXT_PADDING"].lower() in ("true","1","yes")
+        if os.environ.get("CLASSIFICATION_PADDING_FACTOR"):
+            config.classification.padding_factor = float(os.environ["CLASSIFICATION_PADDING_FACTOR"])
+        if os.environ.get("CLASSIFICATION_MIN_CROP_SIZE"):
+            config.classification.min_crop_size = int(os.environ["CLASSIFICATION_MIN_CROP_SIZE"])
         
         return config
 

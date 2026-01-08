@@ -313,7 +313,14 @@ def classify_image(
         # Preprocess image
         img = image.convert('RGB')
         img = img.resize((width, height))
-        img_array = np.array(img, dtype=np.float32) / 255.0
+        
+        # ResNet preprocessing: mean-centered normalization
+        # Same as tf.keras.applications.resnet.preprocess_input
+        img_array = np.array(img, dtype=np.float32)
+        # Mean values for ImageNet [R, G, B]
+        img_array[..., 0] -= 103.939
+        img_array[..., 1] -= 116.779
+        img_array[..., 2] -= 123.68
         img_array = np.expand_dims(img_array, axis=0)
         
         # Run inference
@@ -397,6 +404,9 @@ def crop_image(image: Image.Image, bbox: List[float]) -> Image.Image:
     """
     Crop image by bounding box.
     bbox format: [x1, y1, x2, y2]
+
+    If the app config requests context padding, use `crop_with_context` to expand
+    the bbox by the configured padding_factor.
     """
     x1, y1, x2, y2 = bbox
     
@@ -406,6 +416,17 @@ def crop_image(image: Image.Image, bbox: List[float]) -> Image.Image:
     y1 = max(0, min(y1, height - 1))
     x2 = max(x1 + 1, min(x2, width))
     y2 = max(y1 + 1, min(y2, height))
+
+    # Use context padding if configured
+    try:
+        from app.config import get_config
+        cfg = get_config()
+        if getattr(cfg.classification, 'use_context_padding', False):
+            from app.crop_with_context import crop_with_context
+            return crop_with_context(image, [x1, y1, x2, y2], padding_factor=cfg.classification.padding_factor)
+    except Exception:
+        # If something goes wrong, fall back to default crop
+        pass
     
     return image.crop((int(x1), int(y1), int(x2), int(y2)))
 

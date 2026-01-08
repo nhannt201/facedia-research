@@ -245,6 +245,15 @@ async def detect_acne(
         for box in boxes:
             bbox = box['bbox']  # [x1, y1, x2, y2]
             
+            # Calculate bbox size
+            bbox_width = bbox[2] - bbox[0]
+            bbox_height = bbox[3] - bbox[1]
+            
+            # Skip crops that are too small
+            if bbox_width < config.classification.min_crop_size or bbox_height < config.classification.min_crop_size:
+                # Skip this detection - crop too small for reliable classification
+                continue
+            
             # Crop image
             cropped = models.crop_image(image, bbox)
             
