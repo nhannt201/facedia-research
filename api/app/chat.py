@@ -1,12 +1,13 @@
 """
 FaceDia Chat Module - AI-powered skincare chatbot.
 Uses custom fine-tuned Gemma 3 1B model for acne consultation.
+Model returns JSON with: answer, related_questions, language
 """
 
 import os
 import logging
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import Optional, Dict, Any
 from .model_loader import ModelInference
 
 # =============================================================================
@@ -14,18 +15,19 @@ from .model_loader import ModelInference
 # =============================================================================
 
 # Model path - can be overridden with environment variable
-MODEL_PATH = os.getenv("MODEL_PATH", str(Path(__file__).parent.parent / "models" / "gemma3-1b-acne-merged"))
+# Default points to GGUF model file
+MODEL_PATH = os.getenv("MODEL_PATH", str(Path(__file__).parent.parent / "models" / "gemma3-1b-acne.gguf"))
 
-# Max tokens for generation (optimized for fast response, ~80-120 words)
-MAX_TOKENS = int(os.getenv("MAX_TOKENS", "120"))
+# Max tokens for generation
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "256"))
 
 # Global model instance (loaded once at startup)
 _model_instance: Optional[ModelInference] = None
 
 
-def get_logger(language: str) -> logging.Logger:
-    """Get logger for specific language."""
-    logger = logging.getLogger(f'chat_{language}')
+def get_logger() -> logging.Logger:
+    """Get logger for chat."""
+    logger = logging.getLogger('chat')
     logger.setLevel(logging.INFO)
     if not logger.handlers:
         handler = logging.StreamHandler()
@@ -51,15 +53,23 @@ def get_model() -> ModelInference:
 class Chatbot:
     """
     FaceDia skincare chatbot using custom fine-tuned Gemma 3 1B model.
+    Model is trained to return JSON with answer, related_questions, and language.
     """
     
     def __init__(self, language: str = 'vi'):
+        # Language hint is optional - model auto-detects from input
         self.language = language
         self.model = get_model()
     
     def get_response(self, user_input: str) -> Dict[str, Any]:
         """
         Get chatbot response.
+        
+        Model returns JSON with:
+        - answer: The response text
+        - related_questions: List of suggested follow-up questions
+        - language: Detected language code
+        - refuse: (optional) True if topic is not allowed
         
         Returns:
             {
@@ -69,29 +79,23 @@ class Chatbot:
         """
         print(f"[Chat] Processing question: '{user_input[:50]}...'")
         
-        # Log question
-        logger = get_logger(self.language)
-        logger.info(user_input)
+        logger = get_logger()
+        logger.info(f"Question: {user_input}")
         
         try:
-            # Detect language and check if allowed topic
-            lang, is_allowed = self.model.detect_language_and_allowed(user_input)
+            # Generate response - model handles language detection and returns JSON
+            result = self.model.generate(user_input, max_new_tokens=MAX_TOKENS)
             
-            if not is_allowed:
-                return {
-                    'response': "Tôi chỉ có thể trả lời câu hỏi về chăm sóc da và mụn.",
-                    'suggested_questions': []
-                }
+            # Extract from model's JSON response
+            answer = result.get('answer', '')
+            related_questions = result.get('related_questions', [])
+            detected_lang = result.get('language', 'vi')
             
-            # Create prompt with instruction for concise answer
-            prompt = f"Trả lời ngắn gọn, súc tích dưới 100 từ.\n\nUser: {user_input}\nAssistant:"
-            
-            # Generate response
-            answer = self.model.generate_response(prompt, max_tokens=MAX_TOKENS)
+            logger.info(f"Response [{detected_lang}]: {answer[:100]}...")
             
             return {
                 'response': answer,
-                'suggested_questions': []
+                'suggested_questions': related_questions
             }
             
         except Exception as e:

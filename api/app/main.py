@@ -82,6 +82,15 @@ async def lifespan(app: FastAPI):
     if not classification_loaded:
         print("[Warning] Classification model not loaded - classification will be unavailable")
     
+    # Load chat model (GGUF)
+    print("\n[Startup] Preloading chat model (GGUF)...")
+    try:
+        from .chat import get_model
+        chat_model = get_model()
+        print("[Startup] ✓ Chat model loaded successfully")
+    except Exception as e:
+        print(f"[Warning] Chat model not loaded: {e}")
+    
     # Create storage directory
     Path(config.storage.images_dir).mkdir(parents=True, exist_ok=True)
     
@@ -92,6 +101,7 @@ async def lifespan(app: FastAPI):
     print(f"FaceDia API Ready at http://{config.host}:{config.port}")
     print(f"  - Detection: {'✓' if detection_loaded else '✗'}")
     print(f"  - Classification: {'✓' if classification_loaded else '✗'}")
+    print(f"  - Chat (GGUF): ✓")
     print("=" * 60 + "\n")
     
     yield

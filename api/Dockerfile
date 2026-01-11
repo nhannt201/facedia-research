@@ -53,8 +53,7 @@ COPY config/ /app/config/
 # Create directories for models and data
 RUN mkdir -p /app/models/detection \
              /app/models/classification \
-             /app/datasets \
-             /app/data
+             /app/datasets
 
 # Expose port
 EXPOSE 8000
