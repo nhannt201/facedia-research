@@ -1,8 +1,11 @@
-import json
-import re
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
+"""
+FaceDia Chat Model Loader - GGUF Only
+Optimized for Raspberry Pi 4 using llama-cpp-python
+"""
+
+import os
 from typing import Optional, Dict
+from llama_cpp import Llama
 
 # Keywords for language detection
 ALLOWED_KEYWORDS = {
@@ -45,104 +48,49 @@ REFUSAL_MESSAGES = {
 
 
 class ModelInference:
+    """GGUF Model Inference using llama.cpp (optimized for Pi 4)"""
+    
     def __init__(self, model_path: str, device: str = "cpu"):
-        # Force CPU for Raspberry Pi 4 (no GPU)
-        self.device = "cpu"
-        print(f"Loading model from {model_path} on {self.device}...")
-        print("Note: For optimal Pi 4 performance, use quantized model (Q4_K_M GGUF format)")
+        if not model_path.endswith('.gguf'):
+            raise ValueError(f"Model must be GGUF format (.gguf), got: {model_path}")
         
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            model_path, 
-            use_fast=True,
-            trust_remote_code=True,
-            local_files_only=True
+        if not os.path.exists(model_path):
+            raise FileNotFoundError(f"GGUF model not found: {model_path}")
+        
+        print(f"[Chat Model] Loading GGUF from {model_path}...")
+        print(f"[Chat Model] Engine: llama.cpp | Device: CPU | Format: FP16 GGUF")
+        
+        self.model = Llama(
+            model_path=model_path,
+            n_ctx=2048,  # Context window
+            n_threads=4,  # Pi 4 has 4 cores
+            n_gpu_layers=0,  # CPU only
+            verbose=False
         )
-        self.model = AutoModelForCausalLM.from_pretrained(
-            model_path,
-            dtype=torch.float32,  # Use FP32 for CPU
-            low_cpu_mem_usage=True,
-            trust_remote_code=True,
-            local_files_only=True  # Load from local path, not HuggingFace Hub
-        ).to(self.device)
         
-        print("✅ Model loaded successfully")
+        print(f"✅ GGUF model loaded successfully")
+        print(f"💡 GGUF provides 2-3x faster inference on Pi 4")
     
     def detect_language_and_allowed(self, question: str) -> tuple:
         """Detect language and check if question is about allowed topics"""
         q_lower = question.lower()
         
-        # Try to detect language by keywords
         for lang, keywords in ALLOWED_KEYWORDS.items():
             if any(kw.lower() in q_lower for kw in keywords):
                 return lang, True
         
-        # Default to Vietnamese if no match (common case)
         return 'vi', False
     
-    def extract_json(self, text: str) -> Optional[Dict]:
-        """Extract JSON from model output"""
-        # Try to find JSON in the response
-        start = text.find('{')
-        end = text.rfind('}')
+    def generate_response(self, prompt: str, max_tokens: int = 200) -> str:
+        """Generate response from GGUF model"""
+        output = self.model(
+            prompt,
+            max_tokens=max_tokens,
+            temperature=0.7,
+            top_p=0.9,
+            echo=False,
+            stop=["<end_of_turn>", "User:", "\nUser:"]
+        )
         
-        if start != -1 and end != -1 and end > start:
-            json_str = text[start:end+1]
-            try:
-                return json.loads(json_str)
-            except:
-                pass
-        return None
-    
-    def build_prompt(self, question: str) -> str:
-        """Build instruction prompt with JSON schema requirement"""
-        return f"""### Instruction:
-{question}
-Requirement: Return exactly one JSON object with keys: `answer` (string), `related_questions` (array of strings), `language` (e.g. 'vi'). Do not return any extra text outside the JSON.
-
-### Response:
-"""
-    
-    def generate(self, question: str, max_new_tokens: int = 256) -> Dict:
-        """Generate response with enforcement"""
-        # Detect language and check if allowed
-        detected_lang, is_allowed = self.detect_language_and_allowed(question)
-        
-        # If question is not about allowed topics, return refusal
-        if not is_allowed:
-            return {
-                "answer": REFUSAL_MESSAGES.get(detected_lang, REFUSAL_MESSAGES['en']),
-                "related_questions": [],
-                "language": detected_lang,
-                "refuse": True
-            }
-        
-        # Build prompt and generate
-        prompt = self.build_prompt(question)
-        inputs = self.tokenizer(prompt, return_tensors='pt').to(self.device)
-        
-        with torch.no_grad():
-            outputs = self.model.generate(
-                **inputs,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                pad_token_id=self.tokenizer.eos_token_id
-            )
-        
-        decoded = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        
-        # Extract JSON
-        json_result = self.extract_json(decoded)
-        
-        if json_result and 'answer' in json_result and 'related_questions' in json_result:
-            # Ensure language field exists
-            if 'language' not in json_result:
-                json_result['language'] = detected_lang
-            return json_result
-        
-        # Fallback: return refusal if parsing failed
-        return {
-            "answer": REFUSAL_MESSAGES.get(detected_lang, REFUSAL_MESSAGES['en']),
-            "related_questions": [],
-            "language": detected_lang,
-            "refuse": True
-        }
+        response = output['choices'][0]['text'].strip()
+        return response

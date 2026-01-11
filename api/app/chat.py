@@ -74,28 +74,31 @@ class Chatbot:
         logger.info(user_input)
         
         try:
-            # Call the model directly
-            result = self.model.generate(
-                question=user_input,
-                max_new_tokens=MAX_TOKENS
-            )
+            # Detect language and check if allowed topic
+            lang, is_allowed = self.model.detect_language_and_allowed(user_input)
             
-            # Extract data from result
-            answer = result.get('answer', 'unknown')
-            related_questions = result.get('related_questions', [])
+            if not is_allowed:
+                return {
+                    'response': "Tôi chỉ có thể trả lời câu hỏi về chăm sóc da và mụn.",
+                    'suggested_questions': []
+                }
             
-            # Remove markdown artifacts if any
-            answer = answer.replace('**', '').replace('*', '')
-            related_questions = [q.replace('**', '').replace('*', '') for q in related_questions]
+            # Create prompt
+            prompt = f"User: {user_input}\nAssistant:"
+            
+            # Generate response
+            answer = self.model.generate_response(prompt, max_tokens=MAX_TOKENS)
             
             return {
                 'response': answer,
-                'suggested_questions': related_questions[:3]  # Limit to 3
+                'suggested_questions': []
             }
             
         except Exception as e:
             print(f"[Chat] Model error: {e}")
+            import traceback
+            traceback.print_exc()
             return {
-                'response': "unknown",
+                'response': "Xin lỗi, tôi gặp sự cố khi xử lý câu hỏi.",
                 'suggested_questions': []
             }

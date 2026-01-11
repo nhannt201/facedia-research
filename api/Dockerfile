@@ -39,6 +39,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
+    libgomp1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -52,7 +53,6 @@ COPY config/ /app/config/
 # Create directories for models and data
 RUN mkdir -p /app/models/detection \
              /app/models/classification \
-             /app/models/gemma3-1b-acne-merged \
              /app/datasets \
              /app/data
 
