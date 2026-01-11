@@ -1,7 +1,6 @@
 # FaceDia API Dockerfile
 # Optimized for Raspberry Pi 4 (ARM64) and x86_64
 
-# Use multi-stage build for smaller image
 FROM python:3.11-slim AS builder
 
 WORKDIR /build
@@ -26,8 +25,8 @@ FROM python:3.11-slim
 
 # Labels
 LABEL maintainer="FaceDia Team"
-LABEL description="FaceDia Acne Detection & Classification API"
-LABEL version="2.0.0"
+LABEL description="FaceDia Acne Detection & Chat API"
+LABEL version="2.1.0"
 
 # Environment
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -36,7 +35,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install runtime dependencies for OpenCV
+# Install runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
@@ -50,8 +49,12 @@ COPY --from=builder /opt/venv /opt/venv
 COPY app/ /app/app/
 COPY config/ /app/config/
 
-# Create directories for models and datasets
-RUN mkdir -p /app/models/detection /app/models/classification /app/datasets
+# Create directories for models and data
+RUN mkdir -p /app/models/detection \
+             /app/models/classification \
+             /app/models/gemma3-1b-acne-merged \
+             /app/datasets \
+             /app/data
 
 # Expose port
 EXPOSE 8000

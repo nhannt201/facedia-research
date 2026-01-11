@@ -3,20 +3,25 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: facedia-api:2.0
+    image: facedia-api:2.1
     container_name: facedia-api
     restart: unless-stopped
     
     ports:
       - "8000:8000"
     
-    env_file:
-      - .env
+    environment:
+      # Model paths (inside container)
+      - MODEL_PATH=/app/models/gemma3-1b-acne-merged
+      - MAX_TOKENS=200
     
     volumes:
-      # Mount models directory
+      # Mount detection and classification models
       - ./models/detection:/app/models/detection:ro
       - ./models/classification:/app/models/classification:ro
+      
+      # Mount chat model (symlink will be followed by Docker)
+      - ./models/gemma3-1b-acne-merged:/app/models/gemma3-1b-acne-merged:ro
       
       # Mount config (optional - can override built-in config)
       - ./config:/app/config:ro
@@ -27,12 +32,12 @@ services:
       # Mount data directory for chat cache (Q&A pairs)
       - ./data:/app/data
     
-    # healthcheck:
-    #   test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-    #   interval: 30s
-    #   timeout: 10s
-    #   retries: 3
-    #   start_period: 10s
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s  # Longer start period for model loading
 
 networks:
   default:

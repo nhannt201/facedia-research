@@ -1,1 +1,0 @@
-# Chat data files will be stored here
