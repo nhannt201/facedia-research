@@ -16,8 +16,8 @@ from .model_loader import ModelInference
 # Model path - can be overridden with environment variable
 MODEL_PATH = os.getenv("MODEL_PATH", str(Path(__file__).parent.parent / "models" / "gemma3-1b-acne-merged"))
 
-# Max tokens for generation (optimized for Pi 4)
-MAX_TOKENS = int(os.getenv("MAX_TOKENS", "200"))
+# Max tokens for generation (optimized for fast response, ~80-120 words)
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "120"))
 
 # Global model instance (loaded once at startup)
 _model_instance: Optional[ModelInference] = None
@@ -83,8 +83,8 @@ class Chatbot:
                     'suggested_questions': []
                 }
             
-            # Create prompt
-            prompt = f"User: {user_input}\nAssistant:"
+            # Create prompt with instruction for concise answer
+            prompt = f"Trả lời ngắn gọn, súc tích dưới 100 từ.\n\nUser: {user_input}\nAssistant:"
             
             # Generate response
             answer = self.model.generate_response(prompt, max_tokens=MAX_TOKENS)

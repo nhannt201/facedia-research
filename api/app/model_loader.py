@@ -86,8 +86,8 @@ class ModelInference:
         output = self.model(
             prompt,
             max_tokens=max_tokens,
-            temperature=0.7,
-            top_p=0.9,
+            temperature=0.5,
+            top_p=0.85,
             echo=False,
             stop=["<end_of_turn>", "User:", "\nUser:"]
         )
