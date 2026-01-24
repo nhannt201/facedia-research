@@ -110,7 +110,7 @@ class Chatbot:
             # 1. Get Main Answer (Direct prompt)
             language_name = get_language_name(lang)
             logger.info(f"Using language: {language_name}")
-            prompt_main = f"User asks: '{user_input}'. Answer briefly in {language_name}. Keep it to 1-2 short sentences."
+            prompt_main = f"User asks: '{user_input}'. Answer briefly in {language_name}. Keep it to 2-5 short sentences."
             
             raw_response = self.client.generate(prompt_main, max_tokens=100)
             answer_text = _clean_markdown(raw_response)
