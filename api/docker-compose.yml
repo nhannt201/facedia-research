@@ -12,27 +12,26 @@ services:
     
     environment:
       # Model paths (inside container)
-      - MODEL_PATH=/app/models/gemma3-1b-acne.gguf
-      - MAX_TOKENS=200
+      - MAX_TOKENS=256
       - TRANSFORMERS_VERBOSITY=error
+      # Ollama Configuration
+      - OLLAMA_BASE=${OLLAMA_BASE:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma3:270m-it-qat}
     
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     
     volumes:
       # Mount detection and classification models
       - ./models/detection:/app/models/detection:ro
       - ./models/classification:/app/models/classification:ro
       
-      # Mount GGUF chat model (optimized for Pi 4)
-      - ./models/gemma3-1b-acne.gguf:/app/models/gemma3-1b-acne.gguf:ro
-      
       # Mount config (optional - can override built-in config)
       - ./config:/app/config:ro
       
       # Mount datasets for image storage
       - ./datasets:/app/datasets
-      
-      # Mount data directory for chat cache (Q&A pairs)
-      - ./data:/app/data
+    
     
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]

@@ -1,29 +1,28 @@
 """
 FaceDia Chat Module - AI-powered skincare chatbot.
-Uses custom fine-tuned Gemma 3 1B model for acne consultation.
-Model returns JSON with: answer, related_questions, language
+Uses Ollama API.
 """
 
 import os
 import logging
-from pathlib import Path
-from typing import Optional, Dict, Any
-from .model_loader import ModelInference
+import re
+from typing import Optional, Dict, Any, List
+from .ollama_client import OllamaClient, OllamaRateLimitError, OllamaServiceBusyError
 
 # =============================================================================
 # CONFIGURATION
 # =============================================================================
 
-# Model path - can be overridden with environment variable
-# Default points to GGUF model file
-MODEL_PATH = os.getenv("MODEL_PATH", str(Path(__file__).parent.parent / "models" / "gemma3-1b-acne.gguf"))
-
-# Max tokens for generation
+# Configuration is handled inside OllamaClient via env vars
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "256"))
 
-# Global model instance (loaded once at startup)
-_model_instance: Optional[ModelInference] = None
+OLLAMA_FALLBACK_MESSAGE = os.getenv(
+    "OLLAMA_FALLBACK_MESSAGE",
+    "The system is currently busy or overloaded. Please try again later."
+)
 
+# Global Ollama client
+_client_instance: Optional[OllamaClient] = None
 
 def get_logger() -> logging.Logger:
     """Get logger for chat."""
@@ -36,73 +35,90 @@ def get_logger() -> logging.Logger:
     return logger
 
 
-def get_model() -> ModelInference:
-    """Get or initialize the model instance (singleton pattern)."""
-    global _model_instance
-    if _model_instance is None:
-        print(f"[Chat] Loading model from {MODEL_PATH}...")
-        _model_instance = ModelInference(MODEL_PATH, device="cpu")
-        print(f"[Chat] Model loaded successfully!")
-    return _model_instance
+def get_ollama_client() -> OllamaClient:
+    """Get or initialize the Ollama client (singleton)."""
+    global _client_instance
+    if _client_instance is None:
+        _client_instance = OllamaClient()
+    return _client_instance
 
 
-# =============================================================================
-# CHATBOT CLASS
-# =============================================================================
+def _clean_markdown(text: Optional[str]) -> str:
+    """Remove common Markdown artifacts from text and normalize whitespace."""
+    if not text:
+        return ""
+    s = str(text)
+    # Remove fenced code blocks
+    s = re.sub(r"```.*?```", "", s, flags=re.DOTALL)
+    # Remove inline code
+    s = re.sub(r"`([^`]*)`", r"\1", s)
+    # Remove headings
+    s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
+    # Replace links
+    s = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", s)
+    # Remove emphasis
+    s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
+    s = re.sub(r"\*([^*]+)\*", r"\1", s)
+    # Remove bullet markers
+    s = re.sub(r"^[\-\*]\s+", "", s, flags=re.M)
+    # Collapse whitespace
+    s = re.sub(r"\s+", " ", s)
+    return s.strip()
+
 
 class Chatbot:
     """
-    FaceDia skincare chatbot using custom fine-tuned Gemma 3 1B model.
-    Model is trained to return JSON with answer, related_questions, and language.
+    FaceDia skincare chatbot using Ollama.
     """
-    
+
     def __init__(self, language: str = 'vi'):
-        # Language hint is optional - model auto-detects from input
         self.language = language
-        self.model = get_model()
-    
-    def get_response(self, user_input: str) -> Dict[str, Any]:
-        """
-        Get chatbot response.
-        
-        Model returns JSON with:
-        - answer: The response text
-        - related_questions: List of suggested follow-up questions
-        - language: Detected language code
-        - refuse: (optional) True if topic is not allowed
-        
-        Returns:
-            {
-                'response': str,
-                'suggested_questions': List[str]
-            }
-        """
-        print(f"[Chat] Processing question: '{user_input[:50]}...'")
-        
+        self.client = get_ollama_client()
+
+    def get_response(self, user_input: str, language: Optional[str] = None) -> Dict[str, Any]:
+        """Get chatbot response in structured format."""
+        lang = language or self.language
         logger = get_logger()
-        logger.info(f"Question: {user_input}")
-        
+        logger.info(f"Question (lang={lang}): {user_input}")
+
         try:
-            # Generate response - model handles language detection and returns JSON
-            result = self.model.generate(user_input, max_new_tokens=MAX_TOKENS)
+            # 1. Get Main Answer (Direct prompt)
+            # Enforce language in system prompt even for small models to ensure correctness
+            # Limit length significantly instructions
+            prompt_main = f"User asks: '{user_input}'. Answer in {lang} very briefly (max 2-3 sentences)."
             
-            # Extract from model's JSON response
-            answer = result.get('answer', '')
-            related_questions = result.get('related_questions', [])
-            detected_lang = result.get('language', 'vi')
-            
-            logger.info(f"Response [{detected_lang}]: {answer[:100]}...")
-            
+            raw_response = self.client.generate(prompt_main, max_tokens=150)
+            answer_text = _clean_markdown(raw_response)
+
+            # 2. Get Related Questions (Separate lightweight call)
+            suggested_questions = []
+            try:
+                # Ask specifically for 3 lines, output ONLY questions
+                prompt_suggest = f"Generate 3 short related questions in {lang} for topic: '{user_input}'. No numbering. One per line."
+                
+                raw_suggest = self.client.generate(prompt_suggest, max_tokens=100)
+                
+                lines = raw_suggest.split('\n')
+                for line in lines:
+                    cleaned = _clean_markdown(line).strip()
+                    # Basic filter for valid questions
+                    if 5 < len(cleaned) < 100 and "?" in cleaned:
+                         suggested_questions.append(cleaned)
+                        
+                suggested_questions = suggested_questions[:3]
+            except Exception as e:
+                logger.warning(f"Failed to generate suggestions: {e}")
+                # Continue without suggestions
+
             return {
-                'response': answer,
-                'suggested_questions': related_questions
+                'response': answer_text if answer_text else OLLAMA_FALLBACK_MESSAGE,
+                'suggested_questions': suggested_questions
             }
-            
+
         except Exception as e:
-            print(f"[Chat] Model error: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.exception("Unexpected error calling Ollama")
             return {
-                'response': "Xin lỗi, tôi gặp sự cố khi xử lý câu hỏi.",
+                'response': OLLAMA_FALLBACK_MESSAGE,
                 'suggested_questions': []
             }
+

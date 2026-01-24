@@ -15,7 +15,8 @@ onnxruntime>=1.16.0  # ONNX Runtime CPU only
 tflite-runtime>=2.14.0  # TFLite for ARM64 (lightweight, no full TensorFlow needed)
 
 # LLM dependencies for GGUF chat model (optimized for Pi 4)
-llama-cpp-python>=0.2.0  # GGUF model support (2-3x faster on CPU)
+# llama-cpp-python removed in favor of Ollama API
+
 
 # Config
 pydantic>=2.0.0

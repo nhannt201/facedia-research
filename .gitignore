@@ -66,6 +66,8 @@ build/
 
 # Other
 .env
+# Local API environment (contains secrets) - do not commit
+/api/.env
 VOTT*
 
 # Chat data and logs
