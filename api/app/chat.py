@@ -24,6 +24,31 @@ OLLAMA_FALLBACK_MESSAGE = os.getenv(
 # Global Ollama client
 _client_instance: Optional[OllamaClient] = None
 
+# Language mapping: short code -> human-readable language name
+LANG_MAP = {
+    "vi": "Vietnamese",
+    "en": "English",
+    "ar": "Arabic",
+    "hi": "Hindi",
+    "id": "Indonesian",
+    "km": "Khmer",
+    "zh": "Chinese",
+    "es": "Spanish",
+    "tr": "Turkish",
+    "ne": "Nepali",
+    "fr": "French",
+    "pt": "Portuguese",
+    "de": "German",
+    "th": "Thai",
+    "ja": "Japanese",
+    "ko": "Korean",
+}
+
+def get_language_name(code: str) -> str:
+    """Return full language name for given short code, default to English."""
+    return LANG_MAP.get(code, "English")
+
+
 def get_logger() -> logging.Logger:
     """Get logger for chat."""
     logger = logging.getLogger('chat')
@@ -83,27 +108,27 @@ class Chatbot:
 
         try:
             # 1. Get Main Answer (Direct prompt)
-            # Enforce language in system prompt even for small models to ensure correctness
-            # Limit length significantly instructions
-            prompt_main = f"User asks: '{user_input}'. Answer in {lang} very briefly (max 2-3 sentences)."
+            language_name = get_language_name(lang)
+            logger.info(f"Using language: {language_name}")
+            prompt_main = f"User asks: '{user_input}'. Answer briefly in {language_name}. Keep it to 1-2 short sentences."
             
-            raw_response = self.client.generate(prompt_main, max_tokens=150)
+            raw_response = self.client.generate(prompt_main, max_tokens=100)
             answer_text = _clean_markdown(raw_response)
 
             # 2. Get Related Questions (Separate lightweight call)
             suggested_questions = []
             try:
-                # Ask specifically for 3 lines, output ONLY questions
-                prompt_suggest = f"Generate 3 short related questions in {lang} for topic: '{user_input}'. No numbering. One per line."
+                # Ask specifically for 3 lines, output ONLY questions in same language
+                prompt_suggest = f"Generate 3 short related questions in {language_name} for topic: '{user_input}'. Output only questions, one per line, no numbering."
                 
-                raw_suggest = self.client.generate(prompt_suggest, max_tokens=100)
+                raw_suggest = self.client.generate(prompt_suggest, max_tokens=80)
                 
                 lines = raw_suggest.split('\n')
                 for line in lines:
                     cleaned = _clean_markdown(line).strip()
                     # Basic filter for valid questions
                     if 5 < len(cleaned) < 100 and "?" in cleaned:
-                         suggested_questions.append(cleaned)
+                        suggested_questions.append(cleaned)
                         
                 suggested_questions = suggested_questions[:3]
             except Exception as e:
