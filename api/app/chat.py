@@ -44,6 +44,46 @@ LANG_MAP = {
     "ko": "Korean",
 }
 
+# Refusal templates per language (short polite refusal when off-topic)
+REFUSAL_TEMPLATES = {
+    "vi": "Xin lỗi, tôi chỉ trả lời các câu hỏi liên quan tới mụn, chăm sóc da, mỹ phẩm/thành phần, dị ứng da, các loại da, nguyên nhân, cách chăm sóc và các vấn đề tâm lý liên quan đến da. Nếu là vấn đề y tế, tôi sẽ khuyên bạn gặp chuyên gia y tế.",
+    "en": "Sorry, I can only answer questions related to acne, skincare, cosmetics/ingredients, allergic reactions, skin types, causes, care, and psychological concerns related to skin. For medical issues, I can give general guidance but recommend consulting a healthcare professional.", 
+    "ar": "عذرًا، أستطيع الإجابة فقط عن أسئلة حول حب الشباب والعناية بالبشرة.",
+    "hi": "क्षमा करें, मैं केवल मुँहासे और त्वचा की देखभाल से संबंधित प्रश्नों का उत्तर दे सकता/सकती हूँ.",
+    "id": "Maaf, saya hanya dapat menjawab pertanyaan tentang jerawat dan perawatan kulit.",
+    "km": "សុំទោស ខ្ញុំអាចឆ្លើយបានតែសំនួរពាក់ព័ន្ធនឹងមុន និងការថែទាំស្បែក។",
+    "zh": "抱歉，我只能回答有关痤疮和护肤的问题。",
+    "es": "Lo siento, solo puedo responder preguntas sobre el acné y el cuidado de la piel.",
+    "tr": "Üzgünüm, yalnızca sivilce ve cilt bakımıyla ilgili soruları yanıtlayabilirim.",
+    "ne": "क्षमा गर्नुहोस्, म केवल पिम्पल र छालाको हेरचाह सम्बन्धी प्रश्नहरूको उत्तर दिन सक्छु।",
+    "fr": "Désolé, je ne peux répondre qu'aux questions sur l'acné et les soins de la peau.",
+    "pt": "Desculpe, só posso responder perguntas sobre acne e cuidados com a pele.",
+    "de": "Entschuldigung, ich kann nur Fragen zu Akne und Hautpflege beantworten.",
+    "th": "ขออภัย ฉันสามารถตอบคำถามเกี่ยวกับสิวและการดูแลผิวได้เท่านั้น",
+    "ja": "申し訳ありませんが、私はニキビとスキンケアに関する質問にのみお答えできます。",
+    "ko": "죄송합니다. 저는 여드름 및 피부 관리에 관한 질문에만 답변할 수 있습니다."
+}
+
+# Identity templates per language
+IDENTITY_TEMPLATES = {
+    "vi": "Tôi là Chatbot FaceDia, chuyên giải đáp về mụn và chăm sóc da.",
+    "en": "I am FaceDia chatbot, specialized in acne and skincare.",
+    "ar": "أنا شات بوت FaceDia، متخصص في حب الشباب والعناية بالبشرة.",
+    "hi": "मैं FaceDia चैटबोट हूँ, जो मुँहासे और त्वचा देखभाल में विशेषज्ञ है।",
+    "id": "Saya adalah Chatbot FaceDia, khusus untuk pertanyaan tentang jerawat dan perawatan kulit.",
+    "km": "ខ្ញុំជា Chatbot FaceDia ដែលឯកទេសផ្នែកមុន និងការថែទាំស្បែក។",
+    "zh": "我是 FaceDia 聊天机器人，专门回答有关痤疮和护肤的问题。",
+    "es": "Soy Chatbot FaceDia, especializado en acné y cuidado de la piel.",
+    "tr": "Ben FaceDia sohbet botuyum, sivilce ve cilt bakımı konusunda uzmanım.",
+    "ne": "म FaceDia च्याटबट हुँ, जो पिम्पल र छालाको हेरचाहमा विशेषज्ञ हो।",
+    "fr": "Je suis le chatbot FaceDia, spécialisé dans l'acné et les soins de la peau.",
+    "pt": "Sou o chatbot FaceDia, especializado em acne e cuidados com a pele.",
+    "de": "Ich bin der FaceDia-Chatbot, spezialisiert auf Akne und Hautpflege.",
+    "th": "ฉันคือ Chatbot FaceDia ซึ่งเชี่ยวชาญเรื่องสิวและการดูแลผิว",
+    "ja": "私は FaceDia チャットボットで、ニキビとスキンケアを専門としています。",
+    "ko": "저는 여드름 및 스킨케어 전문 FaceDia 챗봇입니다."
+}
+
 def get_language_name(code: str) -> str:
     """Return full language name for given short code, default to English."""
     return LANG_MAP.get(code, "English")
@@ -110,26 +150,45 @@ class Chatbot:
             # 1. Get Main Answer (Direct prompt)
             language_name = get_language_name(lang)
             logger.info(f"Using language: {language_name}")
-            prompt_main = f"User asks: '{user_input}'. Answer briefly in {language_name}. Keep it to 2-5 short sentences."
-            
-            raw_response = self.client.generate(prompt_main, max_tokens=100)
+
+            # Prepare instruction with refusal for off-topic
+            refusal_text = REFUSAL_TEMPLATES.get(lang, REFUSAL_TEMPLATES.get('en'))
+
+            # Note: keep prompt concise but include broader allowed topics (cosmetics, ingredients, allergies, skin types, causes, care, psychological support)
+            prompt_main = (
+                f"You are the FaceDia chatbot specialized in acne, skincare, cosmetics and ingredients, allergic reactions, skin types, causes, care, and psychological concerns related to skin. "
+                f"You may provide general informational guidance and product/ingredient info, and advise when to consult a healthcare professional, but do NOT give diagnoses or prescribe treatments. "
+                f"If the user's question is unrelated to these topics, reply exactly: \"{refusal_text}\". "
+                f"Otherwise, answer the user's question briefly in {language_name} (one short sentence). "
+                f"User: {user_input}"
+            )
+
+            raw_response = self.client.generate(prompt_main, max_tokens=80)
             answer_text = _clean_markdown(raw_response)
 
             # 2. Get Related Questions (Separate lightweight call)
             suggested_questions = []
+            # If the model returned a refusal, skip suggestions and return immediately
+            if answer_text and answer_text.strip() == refusal_text:
+                logger.info("Skipping suggestions because response is refusal")
+                return {
+                    'response': answer_text,
+                    'suggested_questions': []
+                }
+
             try:
                 # Ask specifically for 3 lines, output ONLY questions in same language
                 prompt_suggest = f"Generate 3 short related questions in {language_name} for topic: '{user_input}'. Output only questions, one per line, no numbering."
-                
+
                 raw_suggest = self.client.generate(prompt_suggest, max_tokens=80)
-                
+
                 lines = raw_suggest.split('\n')
                 for line in lines:
                     cleaned = _clean_markdown(line).strip()
                     # Basic filter for valid questions
                     if 5 < len(cleaned) < 100 and "?" in cleaned:
                         suggested_questions.append(cleaned)
-                        
+
                 suggested_questions = suggested_questions[:3]
             except Exception as e:
                 logger.warning(f"Failed to generate suggestions: {e}")
