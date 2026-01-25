@@ -131,6 +131,7 @@ def _clean_markdown(text: Optional[str]) -> str:
     return s.strip()
 
 
+
 class Chatbot:
     """
     FaceDia skincare chatbot using Ollama.
@@ -151,45 +152,56 @@ class Chatbot:
             language_name = get_language_name(lang)
             logger.info(f"Using language: {language_name}")
 
-            # Prepare instruction with refusal for off-topic
+            # Prepare instruction with refusal for off-topic. Allow medical skin questions for reference only.
             refusal_text = REFUSAL_TEMPLATES.get(lang, REFUSAL_TEMPLATES.get('en'))
 
-            # Note: keep prompt concise but include broader allowed topics (cosmetics, ingredients, allergies, skin types, causes, care, psychological support)
+            # Minimal system prompt — answer the user's question directly and concisely
             prompt_main = (
-                f"You are the FaceDia chatbot specialized in acne, skincare, cosmetics and ingredients, allergic reactions, skin types, causes, care, and psychological concerns related to skin. "
-                f"You may provide general informational guidance and product/ingredient info, and advise when to consult a healthcare professional, but do NOT give diagnoses or prescribe treatments. "
-                f"If the user's question is unrelated to these topics, reply exactly: \"{refusal_text}\". "
-                f"Otherwise, answer the user's question briefly in {language_name} (one short sentence). "
+                f"You are the FaceDia chatbot, an expert on skincare, cosmetics, and acne. "
+                f"Answer the user's question directly in {language_name}, focusing on the question's intent. "
+                f"Provide up to 3 short numbered steps when asked for routines or how-to guidance; otherwise keep answers concise. "
                 f"User: {user_input}"
             )
 
-            raw_response = self.client.generate(prompt_main, max_tokens=80)
+            raw_response = self.client.generate(prompt_main, max_tokens=256)
             answer_text = _clean_markdown(raw_response)
+            # Note: Return the model's answer as-is (no post hoc stripping of refusal text).
 
             # 2. Get Related Questions (Separate lightweight call)
             suggested_questions = []
-            # If the model returned a refusal, skip suggestions and return immediately
-            if answer_text and answer_text.strip() == refusal_text:
-                logger.info("Skipping suggestions because response is refusal")
-                return {
-                    'response': answer_text,
-                    'suggested_questions': []
-                }
+            # Always attempt to generate suggested questions (we avoid strict refusals now).
 
             try:
                 # Ask specifically for 3 lines, output ONLY questions in same language
-                prompt_suggest = f"Generate 3 short related questions in {language_name} for topic: '{user_input}'. Output only questions, one per line, no numbering."
+                prompt_suggest = (
+                    f"Create 3 short, on-topic user questions (about skincare, cosmetics, acne, or care routines) in {language_name} for the topic: '{user_input}'. "
+                    f"Output exactly one question per line, no numbering, each line must be a single question ending with a question mark and contain no commentary."
+                )
 
                 raw_suggest = self.client.generate(prompt_suggest, max_tokens=80)
 
                 lines = raw_suggest.split('\n')
+                # Helper: valid question must end with '?' and have reasonable length
+                def _is_valid_suggest(q: str) -> bool:
+                    q = q.strip()
+                    if not q.endswith('?'):
+                        return False
+                    if len(q) < 7 or len(q) > 120:
+                        return False
+                    # avoid suggestions that contain refusal tokens
+                    low = q.lower()
+                    for tok in ["sorry", "xin lỗi", "抱歉", "lo siento"]:
+                        if tok in low:
+                            return False
+                    return True
+
                 for line in lines:
                     cleaned = _clean_markdown(line).strip()
-                    # Basic filter for valid questions
-                    if 5 < len(cleaned) < 100 and "?" in cleaned:
+                    if _is_valid_suggest(cleaned):
                         suggested_questions.append(cleaned)
 
                 suggested_questions = suggested_questions[:3]
+                # If no valid suggestions, leave list empty instead of returning unrelated text
             except Exception as e:
                 logger.warning(f"Failed to generate suggestions: {e}")
                 # Continue without suggestions
